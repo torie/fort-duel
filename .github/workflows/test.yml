@@ -1,0 +1,25 @@
+name: Test match server
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['convex/**', 'test/**', 'package.json', 'package-lock.json', '.github/workflows/test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vitest run
+      - name: Play a match on a real Convex server in this job
+        env: { CONVEX_AGENT_MODE: anonymous }
+        run: |
+          npx convex dev --typecheck disable > convex.log 2>&1 &
+          for i in $(seq 60); do grep -q "functions ready" convex.log && break; sleep 2; done
+          cat convex.log
+          node test/smoke.mjs "$(grep -h '^CONVEX_URL=' .env.local | cut -d= -f2- | cut -d' ' -f1)"
