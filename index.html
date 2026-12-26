@@ -75,8 +75,8 @@ const $=id=>document.getElementById(id), P=window.planck, V=(x,y)=>new P.Vec2(x,
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
 /* ---------- Rules to tune ---------- */
-const COLS=9, ROWS=8, BUILD_SECONDS=60, FIX_SECONDS=25, RELAY_SHOTS=3, MAX_SAME=2, RAIDS=3, DUEL_SECONDS=30;
-let DUEL_SHOTS=3, PRIZE=16;
+const COLS=9, ROWS=8, BUILD_SECONDS=30;
+let SHOTS=3, PRIZE=16;
 const PIECE={
   wood :{name:'Wood', w:1,hp:40, d:.8, c:'#e9a04a',e:'#a9641f'},
   beam :{name:'Beam', w:3,hp:70, d:.8, c:'#f0b866',e:'#a9641f'},
@@ -84,50 +84,40 @@ const PIECE={
   steel:{name:'Steel',w:1,hp:230,d:4,  c:'#5f86b8',e:'#2d4f7d'},
   vault:{name:'Vault',w:1,hp:60, d:2.5,c:'#ffd23f',e:'#a86f00'}};
 const SUPPLY=[
-  {name:'Mixed yard',wood:7,beam:3,stone:6,steel:2},
-  {name:'Timber yard',wood:11,beam:4,stone:3,steel:0},
-  {name:'Quarry',wood:4,beam:3,stone:10,steel:1},
-  {name:'Foundry',wood:7,beam:3,stone:4,steel:4}];
-const DUEL_SUPPLY=[
   {name:'Mixed yard',wood:5,beam:1,stone:4,steel:2},
   {name:'Timber yard',wood:7,beam:2,stone:2,steel:1},
   {name:'Quarry',wood:3,beam:1,stone:6,steel:2},
   {name:'Foundry',wood:4,beam:1,stone:3,steel:4}];
 const TOOL={
-  treb:{name:'Trebuchet'},
+  treb:{name:'Stone'},
   bomb:{name:'Bomb'},
-  charge:{name:'Charge'},
   ram:{name:'Ram'}};
-const tools=()=>duel()?['treb','bomb','ram']:['treb','charge','ram'], toolName=t=>t==='treb'&&duel()?'Stone':TOOL[t].name;
-/* VAULT_CAP: most strength the vault can lose in one shot */
-let VAULT_CAP=999, vaultFloor=-999, IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=210, VAULT_BLAST=.23, TREB_D=9.3, RAM_D=2.6, RAM_V=12;
-/* a vault pushed completely past the screen edge counts as cracked */
-const EDGE_L=-9.4, EDGE_R=10.2;
-let TREB={x:-6.2,y:2.6}, BLAST_R=2.7, BOMB_D=4, V0=6, V1=9, DRAG=7;
+const TOOLS=Object.keys(TOOL);
+/* VAULT_CAP: most strength the vault can lose in one shot. V0, V1: slowest throw and the range above it. */
+let VAULT_CAP=40, vaultFloor=-999, IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=280, VAULT_BLAST=.4, BLAST_R=2.7, TREB_D=11, BOMB_D=4, RAM_D=3.1, RAM_V=12, V0=8, V1=11, DRAG=11;
+let TREB={x:-6.2,y:2.6};
 
 /* ---------- Saved state ---------- */
 const KEY='fort-relay-v1', RULES=10;
 /* Address that collects results. Empty: players use the Send results button. */
 const RESULTS_URL='';
-let S={phase:'setup',names:['Player 1','Player 2','Player 3','Player 4'],n:4,scores:[0,0,0,0],round:0,log:[]};
+let S={phase:'setup',names:['Player 1','Player 2'],scores:[0,0],round:0,log:[]};
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.names)S=o}catch(e){}
-if(!S.mode)S.mode=S.phase==='setup'?'duel':'relay';
+if(S.mode!=='duel'){S.mode='duel';S.phase='setup'}
+S.names=S.names.slice(0,2);S.scores=(S.scores||[0,0]).slice(0,2);
 if(!S.rounds)S.rounds=3;
 
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-const duel=()=>S.mode==='duel', players=()=>duel()?2:S.n, SHOTS=()=>duel()?DUEL_SHOTS:RELAY_SHOTS;
-const most=t=>!duel()?MAX_SAME:t==='bomb'?1:t==='ram'?(map.ram?2:0):3;
+const most=t=>t==='bomb'?1:t==='ram'?(map.ram?2:0):3;
 const prize=()=>Math.max(1,PRIZE-S.cells.filter(c=>c.t!=='vault').length);
-const builder=()=>S.round%players();
-const raider=i=>{const r=[];for(let k=1;k<players();k++)r.push((builder()+k)%players());return r[i%r.length]};
-const supply=()=>(duel()?DUEL_SUPPLY:SUPPLY)[(duel()?Math.floor(S.round/2)+(S.offset||0):S.round)%SUPPLY.length];
+const builder=()=>S.round%2;
+const supply=()=>SUPPLY[((S.round>>1)+(S.offset||0))%SUPPLY.length];
 const used=t=>S.cells.filter(c=>c.t===t).length;
 
 /* ---------- Maps: one per round, made from a seed ----------
    The castle ground is always flat at height 0, from x=0 to x=9. pts is the ground line, left to right. */
 const MAPS=['Plain','Hill','Moat','Ridge','Hill and moat','Cliff','Valley'];
-const FLAT={name:'',ram:true,tx:-6.2,y0:0,pts:[[-60,0],[60,0]],water:[],left:-8.9,right:9.7,low:0};
-let map=FLAT;
+let map;
 function draft(t,rnd){
   const r=(a,b)=>a+(b-a)*rnd(),L=-r(2.4,3),R=9+r(1.2,2);
   let tx=-r(11,14),y0=0,ram=true,l=[],q=[],water=[];
@@ -153,10 +143,9 @@ function makeMap(seed){
   m.seed=seed;return m;
 }
 function setMap(){
-  if(duel()){const i=S.round>>1;if(!S.maps)S.maps=[];
+  const i=S.round>>1;if(!S.maps)S.maps=[];
     if(S.maps[i]==null){const last=S.maps.slice(-4).map(x=>x%MAPS.length),free=MAPS.map((_,k)=>k).filter(k=>!last.includes(k));S.maps[i]=Math.floor(Math.random()*9999)*MAPS.length+free[Math.floor(Math.random()*free.length)]}
-    if(map.seed!==S.maps[i])map=makeMap(S.maps[i])}
-  else map=FLAT;
+    if(!map||map.seed!==S.maps[i])map=makeMap(S.maps[i]);
   TREB={x:map.tx,y:map.y0+2.6};
 }
 const wet=(x,y)=>map.water.some(w=>x>w[0]&&x<w[1]&&y<w[2]);
@@ -197,7 +186,7 @@ function applyHurt(){
     if(u.hurt){u.hp-=u.hurt;if(u.hurt>12)thump(.12);u.hurt=0}
     if(u.t==='vault')u.hp=Math.max(u.hp,vaultFloor);
     const p=b.getPosition();
-    if(u.hp<=0||p.y<map.low-4||Math.abs(p.x)>30||(u.t==='vault'&&(duel()?p.y<-.9||p.x>map.right+.5||p.x<map.left:p.x>EDGE_R||p.x<EDGE_L))){burst(p.x,p.y,PIECE[u.t].c,u.t==='vault'?40:12);bodies.splice(bodies.indexOf(b),1);world.destroyBody(b);if(u.t==='vault')S.cracked=true}}
+    if(u.hp<=0||p.y<map.low-4||Math.abs(p.x)>30||(u.t==='vault'&&(p.y<-.9||p.x>map.right+.5||p.x<map.left))){burst(p.x,p.y,PIECE[u.t].c,u.t==='vault'?40:12);bodies.splice(bodies.indexOf(b),1);world.destroyBody(b);if(u.t==='vault')S.cracked=true}}
 }
 function blast(x,y){
   flash={x,y,t:.35};shake=.5;thump(.7);burst(x,y,'#ff8a3c',34);
@@ -207,14 +196,6 @@ function blast(x,y){
     let walls=0;if(d>.6)world.rayCast(V(x,y),p,f=>{const u=f.getBody().getUserData();if(u&&u.t&&f.getBody()!==b)walls++;return 1});
     hits.push([b,(1-d/BLAST_R)*Math.pow(.45,walls),dx/(d||1),dy/(d||1)])}
   for(const [b,k,ux,uy] of hits){const u=b.getUserData();u.hp-=BLAST_DMG*k*(u.t==='vault'?VAULT_BLAST:1);b.setAwake(true);b.applyLinearImpulse(V(ux*k*16,uy*k*16+k*5),b.getWorldCenter(),true)}
-}
-/* first surface met from the left, the right or above, whichever is nearest the finger */
-function surface(x,y){
-  let best=null;
-  for(const [a,b] of [[V(-9,y),V(14,y)],[V(14,y),V(-9,y)],[V(x,16),V(x,0)]]){
-    let hit=null;world.rayCast(a,b,(f,p,n,fr)=>{const u=f.getBody().getUserData();if(!u||!u.t)return -1;hit={x:p.x+n.x*.16,y:p.y+n.y*.16};return fr});
-    if(hit){const d=Math.hypot(hit.x-x,hit.y-y);if(!best||d<best.d)best={...hit,d}}}
-  return best;
 }
 const launch=()=>{const s=V0+V1*aim.p;return V(Math.cos(aim.a)*s,Math.sin(aim.a)*s)};
 
@@ -242,7 +223,7 @@ if(window.claude&&window.claude.use)window.claude.use('db').then(d=>{db=d;if(d)u
    shot: t or b (bomb) angle.power.vault  r height.vault  c x.y.vault (values times 1000, vault as is) */
 if(!S.device){S.device=Math.random().toString(36).slice(2,8);save()}
 const CODE={wood:'W',beam:'B',stone:'S',steel:'T',vault:'V'},h=n=>Math.round(n*1000);
-const pack=x=>[x.id,x.v,DUEL_SUPPLY.findIndex(q=>q.name===x.supply),x.builder,x.timeLeft,x.held?'H':'C',x.pts,x.cells.map(c=>CODE[c.t]+c.c+c.r).join(''),
+const pack=x=>[x.id,x.v,SUPPLY.findIndex(q=>q.name===x.supply),x.builder,x.timeLeft,x.held?'H':'C',x.pts,x.cells.map(c=>CODE[c.t]+c.c+c.r).join(''),
   x.shots.map(q=>q.tool==='treb'||q.tool==='bomb'?`${q.tool[0]}${h(q.a)}.${h(q.p)}.${q.vault}`:q.tool==='ram'?`r${h(q.y)}.${q.vault}`:`c${h(q.x)}.${h(q.y)}.${q.vault}`).join('/'),x.map].join('|');
 const ready=()=>S.log.filter(x=>x.mode==='duel'&&x.v===RULES);
 async function send(id){
@@ -257,7 +238,7 @@ async function post(){
 }
 
 /* ---------- Turn flow ---------- */
-let ramY=.62,mat='wood',tool='treb',aim={a:.75,p:.7},spot=null,left=0,busy=null,armT=0,msg='';
+let ramY=.62,mat='wood',tool='treb',aim={a:.75,p:.7},left=0,busy=null,armT=0,msg='';
 function show(html,pass){$('over').className=pass?'pass':'';$('over').innerHTML=html;$('over').hidden=false;$('over').scrollTop=0}
 const hide=()=>{$('over').hidden=true};
 const on=(id,f)=>{$(id).onclick=f};
@@ -268,32 +249,26 @@ function setup(){
   <path d="M112 86Q190 6 262 78" fill="none" stroke="#fff6e6" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/><circle cx="232" cy="50" r="11" fill="#fff6e6"/>
   <g fill="none" stroke="#5a2f12" stroke-width="7" stroke-linecap="round"><path d="M58 156L78 106L98 156M50 132L112 86"/></g><rect x="38" y="126" width="24" height="24" rx="3" fill="#07343a"/>
   <g stroke="#0a3d43" stroke-width="2"><rect x="262" y="134" width="24" height="24" fill="#b9c4c6"/><rect x="262" y="110" width="24" height="24" fill="#b9c4c6"/><rect x="310" y="134" width="24" height="24" fill="#5f86b8"/><rect x="310" y="110" width="24" height="24" fill="#e9a04a"/><rect x="286" y="134" width="24" height="24" fill="#ffd23f"/><rect x="262" y="86" width="72" height="24" fill="#f0b866"/><rect x="286" y="62" width="24" height="24" fill="#e9a04a"/></g></svg>
-  <div class="row" role="group" aria-label="Game mode"><button class="pick" id="mD" aria-pressed="${duel()}"><b>Duel</b>1 v 1</button><button class="pick" id="mR" aria-pressed="${!duel()}"><b>Relay</b>3 raids</button></div>
-  ${duel()?`<div class="step"><button id="less" aria-label="Fewer rounds" ${S.rounds<2?'disabled':''}>\u2212</button><span><b>${S.rounds}</b> ${S.rounds===1?'round':'rounds'}</span><button id="more" aria-label="More rounds" ${S.rounds>9?'disabled':''}>+</button></div>`
-  :`<div class="row" role="group" aria-label="Number of players">${[2,3,4].map(n=>`<button class="pick" id="n${n}" aria-pressed="${S.n===n}"><b>${n}</b>players</button>`).join('')}</div>`}
-  <div class="names">${S.names.slice(0,players()).map((x,i)=>`<input id="nm${i}" maxlength="12" aria-label="Name of player ${i+1}" value="${esc(x)}">`).join('')}</div>
-  <button class="go" id="start">Start</button>${S.log.length?'<button id="log">Log</button>':''}<p style="text-align:center;font-size:13px">Rules ${RULES}</p>`);
-  const names=()=>{for(let i=0;i<players();i++)S.names[i]=$('nm'+i).value.trim()||'Player '+(i+1)};
-  const mode=m=>()=>{names();S.mode=m;setup()};on('mD',mode('duel'));on('mR',mode('relay'));
-  if(duel()){on('less',()=>{names();S.rounds--;setup()});on('more',()=>{names();S.rounds++;setup()})}
-  else for(const n of [2,3,4])on('n'+n,()=>{names();S.n=n;setup()});
+  <div class="step"><button id="less" aria-label="Fewer rounds" ${S.rounds<2?'disabled':''}>\u2212</button><span><b>${S.rounds}</b> ${S.rounds===1?'round':'rounds'}</span><button id="more" aria-label="More rounds" ${S.rounds>9?'disabled':''}>+</button></div>
+  <div class="names">${S.names.map((x,i)=>`<input id="nm${i}" maxlength="12" aria-label="Name of player ${i+1}" value="${esc(x)}">`).join('')}</div>
+  <button class="go" id="start">Start</button>${S.log.some(x=>x.mode==='duel')?'<button id="log">Log</button>':''}<p style="text-align:center;font-size:13px">Rules ${RULES}</p>`);
+  const names=()=>{for(let i=0;i<2;i++)S.names[i]=$('nm'+i).value.trim()||'Player '+(i+1)};
+  on('less',()=>{names();S.rounds--;setup()});on('more',()=>{names();S.rounds++;setup()});
   on('start',()=>{names();newMatch()});
-  if(S.log.length)on('log',()=>{names();log()});
+  if($('log'))on('log',()=>{names();log()});
 }
-/* tool strength per game mode */
-function setTools(){[VAULT_BLAST,TREB_D,RAM_D,BLAST_DMG,VAULT_CAP,V0,V1,DRAG]=duel()?[.4,11,3.1,280,40,8,11,11]:[.45,9,3,210,999,6,9,7]}
-function newMatch(){setTools();S.round=0;S.maps=[];S.turns=[];S.scores=[0,0,0,0];S.offset=Math.floor(Math.random()*SUPPLY.length);passBuild()}
+function newMatch(){S.round=0;S.maps=[];S.turns=[];S.scores=[0,0];S.offset=Math.floor(Math.random()*SUPPLY.length);passBuild()}
 function endGame(){busy=null;zoom=false;armT=0;drag=null;S.cells=[];S.fort=null;S.cracked=false;makeWorld([]);setup();panel()}
 let quitT=0;
 function quitter(id){const b=$(id);b.onclick=()=>{if(b.dataset.sure)return clearTimeout(quitT),reset(),endGame();b.dataset.sure=1;b.textContent='Confirm end';b.style.background='#b3261e';clearTimeout(quitT);quitT=setTimeout(reset,3000)};
   function reset(){delete b.dataset.sure;b.textContent='End game';b.style.background=''}}
 function pass(who,text,label,next){
-  show(`<h1>${esc(who)}</h1>${duel()?mapPic():''}<p class="big" style="font-size:25px">${text}</p><button class="go" id="next">${label}</button><button id="end">End game</button>`,true);quitter('end');
+  show(`<h1>${esc(who)}</h1>${mapPic()}<p class="big" style="font-size:25px">${text}</p><button class="go" id="next">${label}</button><button id="end">End game</button>`,true);quitter('end');
   on('next',()=>{hide();next()});
 }
 function passBuild(){
-  S.phase='passBuild';S.cells=[];S.cracked=false;S.left=duel()?DUEL_SECONDS:BUILD_SECONDS;S.tries=0;save();makeWorld([]);panel();
-  pass(S.names[builder()],S.left+' seconds'+(duel()?`<br>${PRIZE} points, \u22121 per piece`:''),'Build',build);
+  S.phase='passBuild';S.cells=[];S.cracked=false;S.left=BUILD_SECONDS;save();makeWorld([]);panel();
+  pass(S.names[builder()],S.left+` seconds<br>${PRIZE} points, \u22121 per piece`,'Build',build);
 }
 function build(){S.phase='build';left=S.left;mat='vault';if(used('vault'))mat='wood';msg='';makeWorld([]);save();panel()}
 function finishBuild(){
@@ -301,44 +276,27 @@ function finishBuild(){
   if(!used('vault')){let c=4;while(c<COLS&&cellAt(c,0))c++;if(c>=COLS){c=4;S.cells=S.cells.filter(x=>x!==cellAt(4,0))}S.cells.push({t:'vault',c,r:0})}
   S.left=left;S.phase='settle';makeWorld(fromCells());quiet=elapsed=0;panel();
 }
-function settled(){S.fort=snapshot();S.cracked=false;S.tries++;S.raid=0;
-  if(duel())return passRaid();
-  S.phase='passProve';save();
-  pass(S.names[builder()],SHOTS()+' shots','Test fort',()=>startRaid('prove'))}
-function startRaid(ph){S.phase=ph;S.cracked=false;S.usedTools=[];S.shots=[];makeWorld(S.fort);tool='treb';spot=null;trace=[];if(duel())aim={a:.75,p:.7};msg='';save();panel()}
-function passRaid(){S.phase='passRaid';save();makeWorld(S.fort);panel();
-  pass(S.names[raider(S.raid)],(duel()?'':`Raid ${S.raid+1} of ${RAIDS}<br>`)+SHOTS()+' shots'+(duel()?`<br>${prize()} points at stake`:''),'Attack',()=>startRaid('raid'))}
+function settled(){S.fort=snapshot();passRaid()}
+function startRaid(){S.phase='raid';S.cracked=false;S.usedTools=[];S.shots=[];makeWorld(S.fort);tool='treb';trace=[];aim={a:.75,p:.7};msg='';save();panel()}
+function passRaid(){S.phase='passRaid';S.cracked=false;save();makeWorld(S.fort);panel();
+  pass(S.names[1-builder()],`${SHOTS} shots<br>${prize()} points at stake`,'Attack',startRaid)}
 function fire(){
   if(busy||shot)return;
-  if(tool==='charge'&&!spot)return;
-  S.usedTools.push(tool);S.shots.push(tool==='treb'||tool==='bomb'?{tool,a:+aim.a.toFixed(3),p:+aim.p.toFixed(3)}:tool==='ram'?{tool,y:+ramY.toFixed(3)}:{tool,x:+spot.x.toFixed(3),y:+spot.y.toFixed(3)});busy=tool;armed=true;{const v=vaultBody();vaultFloor=v?v.getUserData().hp-VAULT_CAP:-999}quiet=elapsed=0;
+  S.usedTools.push(tool);S.shots.push(tool==='treb'||tool==='bomb'?{tool,a:+aim.a.toFixed(3),p:+aim.p.toFixed(3)}:{tool,y:+ramY.toFixed(3)});busy=tool;armed=true;{const v=vaultBody();vaultFloor=v?v.getUserData().hp-VAULT_CAP:-999}quiet=elapsed=0;
   if(tool==='treb'||tool==='bomb'){armT=.35;trace=[]}
-  else if(tool==='charge'){const s=spot;spot=null;blast(s.x,s.y)}
-  else{shot=world.createBody({type:'dynamic',position:V(duel()?map.tx+.5:-7.6,ramY+(duel()?groundAt(map,map.tx+.5):0)),bullet:true,gravityScale:0,fixedRotation:true});shot.createFixture(new P.Box(1.3,.36),{density:RAM_D,friction:.05});shot.kind='ram';
-    if(duel()){shot.setKinematic();shot.v=Math.sqrt(Math.max(36,RAM_V*RAM_V+16*map.y0))}else shot.setLinearVelocity(V(RAM_V,0))}
+  else{shot=world.createBody({type:'dynamic',position:V(map.tx+.5,ramY+groundAt(map,map.tx+.5)),bullet:true,gravityScale:0,fixedRotation:true});shot.createFixture(new P.Box(1.3,.36),{density:RAM_D,friction:.05});shot.kind='ram';shot.setKinematic();shot.v=Math.sqrt(Math.max(36,RAM_V*RAM_V+16*map.y0))}
   panel();
 }
-function loose(){shot=world.createBody({type:'dynamic',position:V(TREB.x,TREB.y),bullet:true});shot.createFixture(new P.Circle(.45),{density:busy==='bomb'?BOMB_D:TREB_D*(1-map.y0*.07),friction:.5,restitution:.1});shot.setLinearVelocity(launch());if(duel())shot.setAngularDamping(2);shot.kind=busy}
+function loose(){shot=world.createBody({type:'dynamic',position:V(TREB.x,TREB.y),bullet:true});shot.createFixture(new P.Circle(.45),{density:busy==='bomb'?BOMB_D:TREB_D*(1-map.y0*.07),friction:.5,restitution:.1});shot.setLinearVelocity(launch());shot.setAngularDamping(2);shot.kind=busy}
 function shotOver(){
   if(shot){const p=shot.getPosition();burst(p.x,p.y,'#fff6e6',6);world.destroyBody(shot);shot=null}
   busy=null;armed=false;zoom=false;
   {const v=vaultBody();S.shots[S.shots.length-1].vault=v?Math.round(v.getUserData().hp):0}
-  const done=S.cracked||S.usedTools.length>=SHOTS();
-  if(!done){if((S.usedTools.filter(t=>t===tool).length)>=most(tool))tool=tools().find(t=>S.usedTools.filter(u=>u===t).length<most(t));panel();return}
-  if(S.phase==='prove')return proved();
-  if(duel())return duelOver();
-  if(!S.cracked){S.fort=snapshot();S.raid++;if(S.raid<RAIDS)return passRaid()}
-  roundOver();
+  const done=S.cracked||S.usedTools.length>=SHOTS;
+  if(!done){if((S.usedTools.filter(t=>t===tool).length)>=most(tool))tool=TOOLS.find(t=>S.usedTools.filter(u=>u===t).length<most(t));panel();return}
+  duelOver();
 }
-function proved(){
-  const clean=fort0;
-  if(S.cracked){S.fort=clean;S.raid=0;S.phase='proved';save();return passRaid()}
-  S.fort=clean;S.phase='failProve';save();
-  show(`<h1>Not cracked</h1>${S.tries<2?'<button class="go" id="again">Try again</button>':''}<button ${S.tries<2?'':'class="go" '}id="edit">Edit fort</button><button id="end">End game</button>`,true);quitter('end');
-  if(S.tries<2)on('again',()=>{S.tries++;hide();startRaid('prove')});
-  on('edit',()=>{S.tries=0;S.left=FIX_SECONDS;hide();build()});
-}
-function keep(x){S.log.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:new Date().toISOString(),mode:S.mode,cells:S.cells,supply:supply().name,builder:builder(),shots:S.shots,shotsAllowed:SHOTS(),timeLeft:Math.round(S.left),by:S.names[builder()],v:RULES},x));if(S.log.length>120)S.log.shift();save();upload();post()}
+function keep(x){S.log.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:new Date().toISOString(),mode:'duel',cells:S.cells,supply:supply().name,builder:builder(),shots:S.shots,shotsAllowed:SHOTS,timeLeft:Math.round(S.left),by:S.names[builder()],v:RULES},x));if(S.log.length>120)S.log.shift();save();upload();post()}
 function duelOver(){
   S.phase='duelOver';const b=builder(),at=1-b,held=!S.cracked;
   const pts=held?prize():0;S.scores[b]+=pts;
@@ -363,51 +321,39 @@ function showEnd(){
   <button class="go" id="next">Play again</button><button id="send">Send results</button><button id="log">Log</button><button id="end">Main menu</button>`);
   on('next',newMatch);on('send',()=>send('send'));on('log',log);on('end',endGame);
 }
-function roundOver(){
-  S.phase='roundOver';
-  const b=builder(),held=!S.cracked,bp=held?RAIDS+1:S.raid;S.scores[b]+=bp;
-  let who=null;if(!held){who=raider(S.raid);S.scores[who]+=RAIDS-S.raid}
-  S.last={held,who,bp,rp:held?0:RAIDS-S.raid};
-  keep({held,raid:held?0:S.raid+1,tool:held?null:S.usedTools[S.usedTools.length-1]});
-  showRound();
-}
-function showRound(){
-  show(`<h1>${S.last.held?'Held':'Cracked'}</h1>${scores()}<button class="go" id="next">Next turn</button><button id="log">Log</button><button id="end">End game</button>`);
-  on('next',()=>{S.round++;passBuild()});on('log',log);on('end',endGame);
-}
-const scores=()=>`<div class="score">${S.names.slice(0,players()).map((n,i)=>[n,S.scores[i]]).sort((a,b)=>b[1]-a[1]).map(([n,s])=>`<div><span>${esc(n)}</span><b>${s}</b></div>`).join('')}</div>`;
+const scores=()=>`<div class="score">${S.names.map((n,i)=>[n,S.scores[i]]).sort((a,b)=>b[1]-a[1]).map(([n,s])=>`<div><span>${esc(n)}</span><b>${s}</b></div>`).join('')}</div>`;
 const mini=cells=>`<svg viewBox="0 0 ${COLS} ${ROWS}">${cells.map(c=>`<rect x="${c.c+.04}" y="${ROWS-1-c.r+.04}" width="${PIECE[c.t].w-.08}" height=".92" fill="${PIECE[c.t].c}"/>`).join('')}</svg>`;
 function log(){
-  const mine=S.log.filter(x=>(x.mode||'relay')===S.mode),now=mine.filter(x=>duel()?x.v===RULES:x.v>=2),n=now.length,c=now.filter(x=>!x.held),line=(t,k)=>`<div><span>${t}</span><b>${k}</b></div>`;
-  const by=tools().map(t=>line('Cracked by '+toolName(t).toLowerCase(),c.filter(x=>x.tool===t).length)).join('');
+  const mine=S.log.filter(x=>x.mode==='duel'),now=ready(),n=now.length,c=now.filter(x=>!x.held),line=(t,k)=>`<div><span>${t}</span><b>${k}</b></div>`;
+  const by=TOOLS.map(t=>line('Cracked by '+TOOL[t].name.toLowerCase(),c.filter(x=>x.tool===t).length)).join('');
   const avg=(l,f)=>l.length?(l.reduce((q,x)=>q+f(x),0)/l.length).toFixed(1):'\u2013';
   show(`<h1>Log</h1>
-  ${duel()&&n?`<div class="split" style="--a:${100*c.length/n}%"><span>Cracked ${c.length}</span><span>Held ${n-c.length}</span></div>`:''}
-  <div class="score">${line('Turns',n)}${duel()?line('Shots to crack',avg(c,x=>x.shots.length))+line('Pieces per fort',avg(now,x=>x.cells.length-1))+line('Points per turn',avg(now,x=>x.pts)):line('Average raid to crack',avg(c,x=>x.raid))+line('Vault held',n-c.length)}${by}${line('Saved',online?'Online':'This phone')}</div>
-  <div class="gal">${mine.slice().reverse().map(x=>`<figure>${mini(x.cells)}${x.held?'Held'+(x.pts?' +'+x.pts:''):x.mode==='duel'?'Shot '+x.shots.length:'Raid '+x.raid}${now.includes(x)?'':'<br>Old rules'}</figure>`).join('')}</div>
-  <button class="go" id="back">Back</button>${duel()&&now.length?'<button id="send">Send results</button>':''}<button id="clear">Clear log</button>`);
+  ${n?`<div class="split" style="--a:${100*c.length/n}%"><span>Cracked ${c.length}</span><span>Held ${n-c.length}</span></div>`:''}
+  <div class="score">${line('Turns',n)}${line('Shots to crack',avg(c,x=>x.shots.length))+line('Pieces per fort',avg(now,x=>x.cells.length-1))+line('Points per turn',avg(now,x=>x.pts))}${by}${line('Saved',online?'Online':'This phone')}</div>
+  <div class="gal">${mine.slice().reverse().map(x=>`<figure>${mini(x.cells)}${x.held?'Held'+(x.pts?' +'+x.pts:''):'Shot '+x.shots.length}${now.includes(x)?'':'<br>Old rules'}</figure>`).join('')}</div>
+  <button class="go" id="back">Back</button>${now.length?'<button id="send">Send results</button>':''}<button id="clear">Clear log</button>`);
   if($('send'))on('send',()=>send('send'));
-  on('back',()=>S.phase==='roundOver'?showRound():S.phase==='duelOver'?showDuel():S.phase==='duelEnd'?showEnd():setup());
-  let sure=false;on('clear',()=>{if(!sure){sure=true;$('clear').textContent='Confirm clear';return}S.log=S.log.filter(x=>(x.mode||'relay')!==S.mode);S.phase='setup';setup()});
+  on('back',()=>S.phase==='duelOver'?showDuel():S.phase==='duelEnd'?showEnd():setup());
+  let sure=false;on('clear',()=>{if(!sure){sure=true;$('clear').textContent='Confirm clear';return}S.log=[];S.phase='setup';setup()});
 }
 
 /* ---------- Controls ---------- */
 function panel(){
   const h=$('panel'),ph=S.phase;
-  $('count').textContent='';$('pot').textContent=duel()&&(ph==='build'||ph==='raid')?prize()+' points':'';
+  $('count').textContent='';$('pot').textContent=ph==='build'||ph==='raid'?prize()+' points':'';
   if(ph==='build'){
     $('who').textContent='Build';
     h.innerHTML=`<div class="row">${['vault','wood','beam','stone','steel'].filter(t=>t==='vault'||supply()[t]).map(t=>{const r=Math.max(0,(t==='vault'?1:supply()[t])-used(t));return`<button class="pick" data-m="${t}" aria-pressed="${mat===t}"><i class="sw" style="background:${PIECE[t].c};width:${t==='beam'?40:18}px"></i>${PIECE[t].name}<b>${r}</b></button>`}).join('')}</div>
     <div class="row"><button id="wipe">Clear</button><button class="go" id="done" style="flex:2">Finish</button></div>`;
     h.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mat=b.dataset.m;panel()});
     on('wipe',()=>{S.cells=[];mat='vault';panel()});on('done',finishBuild);
-  }else if(ph==='raid'||ph==='prove'){
+  }else if(ph==='raid'){
     const n=S.usedTools.length;
-    $('who').textContent=ph==='prove'?'Test':'Attack';
-    $('count').textContent=(SHOTS()-n)+(SHOTS()-n===1?' shot':' shots');
-    h.innerHTML=`<div class="row">${tools().map(t=>{const r=most(t)-S.usedTools.filter(u=>u===t).length;return`<button class="pick" data-t="${t}" aria-pressed="${tool===t}" ${r<1||busy?'disabled':''}>${toolName(t)}<b>${r}</b></button>`}).join('')}</div>
-    <div class="row"><button id="snd" aria-pressed="${sound}">${sound?'Sound on':'Sound off'}</button><button class="go" id="fire" style="flex:2" ${busy||(tool==='charge'&&!spot)?'disabled':''}>Fire</button></div>`;
-    h.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tool=b.dataset.t;spot=null;if(tool==='charge')spot=surface(0,1.5);panel()});
+    $('who').textContent='Attack';
+    $('count').textContent=(SHOTS-n)+(SHOTS-n===1?' shot':' shots');
+    h.innerHTML=`<div class="row">${TOOLS.map(t=>{const r=most(t)-S.usedTools.filter(u=>u===t).length;return`<button class="pick" data-t="${t}" aria-pressed="${tool===t}" ${r<1||busy?'disabled':''}>${TOOL[t].name}<b>${r}</b></button>`}).join('')}</div>
+    <div class="row"><button id="snd" aria-pressed="${sound}">${sound?'Sound on':'Sound off'}</button><button class="go" id="fire" style="flex:2" ${busy?'disabled':''}>Fire</button></div>`;
+    h.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tool=b.dataset.t;panel()});
     on('fire',fire);on('snd',()=>{sound=!sound;panel()});
   }else{$('who').textContent='';h.innerHTML='<div style="height:113px"></div>'}
 }
@@ -426,24 +372,23 @@ const toWorld=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-
 const GROUND=()=>Math.max(26,H*.07);
 cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}const p=toWorld(e);
   if(S.phase==='build'){const c=Math.floor(p.x),r=Math.floor(p.y),x=cellAt(c,r);if(x){S.cells=S.cells.filter(y=>y!==x);drag='erase';if(x.t==='vault')mat='vault';panel()}else{drag='place';place(c,r)}}
-  else if((S.phase==='raid'||S.phase==='prove')&&!busy){drag='aim';point(p)}});
+  else if(S.phase==='raid'&&!busy){drag='aim';point(p)}});
 cv.addEventListener('pointermove',e=>{if(!drag)return;const p=toWorld(e);
   if(drag==='place'&&S.phase==='build'&&mat!=='vault')place(Math.floor(p.x),Math.floor(p.y));else if(drag==='aim'&&!busy)point(p)});
 for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,()=>{drag=null});
 function point(p){
   if(tool==='treb'||tool==='bomb'){const dx=p.x-TREB.x,dy=p.y-TREB.y;aim={a:Math.max(-.2,Math.min(1.45,Math.atan2(dy,Math.max(.01,dx)))),p:Math.max(0,Math.min(1,(Math.hypot(dx,dy)-1)/DRAG))}}
-  else if(tool==='ram')ramY=Math.max(.5,Math.min(3.5,p.y));
-  else if(tool==='charge'){const had=!!spot;spot=surface(Math.max(-1,Math.min(12,p.x)),Math.max(.2,p.y));if(!had)panel()}
+  else ramY=Math.max(.5,Math.min(3.5,p.y));
 }
 
 /* ---------- Loop ---------- */
-let fort0=null,acc=0,prev=0;
+let acc=0,prev=0;
 function step(dt){
   if(armT>0){armT-=dt;if(armT<=0)loose();return}
   if(shot&&shot.v){const p=shot.getPosition(),x=p.x+shot.v*dt;shot.setTransform(V(x,ramY+Math.max(groundAt(map,x-.8),groundAt(map,x+.8))),0);
     if(x>=-2.2){shot.setTransform(V(x,ramY),0);shot.setDynamic();shot.setLinearVelocity(V(shot.v,0));shot.v=0}}
   world.step(dt,10,6);elapsed+=dt;
-  if(duel()){
+  {
     if(shot){const p=shot.getPosition();if(p.x>-5)zoom=true;
       if(shot.kind!=='ram'&&!shot.hit&&(trace.length<1||p.x-trace[trace.length-1].x>.55||Math.abs(p.y-trace[trace.length-1].y)>.55))trace.push({x:p.x,y:p.y});
       if(wet(p.x,p.y)){if(!shot.wet){shot.wet=true;burst(p.x,p.y+.4,'#bfeaf0',18);thump(.2);shot.setLinearDamping(5)}shot.boom=false}
@@ -451,17 +396,16 @@ function step(dt){
     for(const b of bodies){const p=b.getPosition(),u=b.getUserData();if(!u.wet&&wet(p.x,p.y)){u.wet=true;b.setLinearDamping(4);b.setAngularDamping(4);burst(p.x,p.y+.4,'#bfeaf0',10)}}
   }
   if(armed){applyHurt()}
-  let v=0;for(let b=world.getBodyList();b;b=b.getNext())if(b.isDynamic()&&!(duel()&&b===shot&&(shot.wet||shot.getPosition().x>map.right+2||shot.hit&&shot.getPosition().y<-.6)))v=Math.max(v,b.getLinearVelocity().length()+Math.abs(b.getAngularVelocity())*.4);
+  let v=0;for(let b=world.getBodyList();b;b=b.getNext())if(b.isDynamic()&&!(b===shot&&(shot.wet||shot.getPosition().x>map.right+2||shot.hit&&shot.getPosition().y<-.6)))v=Math.max(v,b.getLinearVelocity().length()+Math.abs(b.getAngularVelocity())*.4);
   if(shot&&shot.v)v=9;
-  if(!duel()&&shot&&shot.kind==='treb'&&Math.abs(shot.getPosition().x)>16)v=0;
   quiet=v<.12?quiet+dt:0;
 }
 function tick(dt){
   if(S.phase==='build'){left-=dt;$('count').textContent=Math.max(0,Math.ceil(left));if(left<=0){left=0;finishBuild()}}
   if(S.phase==='settle'||busy){
     acc=Math.min(.1,acc+dt);while(acc>=1/60){step(1/60);acc-=1/60}
-    const end=quiet>.35&&elapsed>.7||elapsed>(duel()?9:6)||(S.cracked&&elapsed>1.6);
-    if(end&&armT<=0){if(S.phase==='settle'){settled();fort0=S.fort}else shotOver()}
+    const end=quiet>.35&&elapsed>.7||elapsed>9||(S.cracked&&elapsed>1.6);
+    if(end&&armT<=0){if(S.phase==='settle')settled();else shotOver()}
   }
   for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy-=12*dt;p.l-=dt}parts=parts.filter(p=>p.l>0);
   shake=Math.max(0,shake-dt);if(flash&&(flash.t-=dt)<=0)flash=null;
@@ -469,7 +413,7 @@ function tick(dt){
 function draw(dt){
   const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;
   if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
-  const near=S.phase==='build'||S.phase==='settle',D=duel(),[x0,x1,y0,vh]=near?(D?[-1.1,10.1,-1.5,10.2]:[-.4,9.4,0,8.6]):!D?[-8.9,9.7,0,11]:zoom?[-4,map.right,Math.max(map.low,-3)-.4,13]:[map.left,map.right,map.low-.6,15-map.low];
+  const near=S.phase==='build'||S.phase==='settle',[x0,x1,y0,vh]=near?[-1.1,10.1,-1.5,10.2]:zoom?[-4,map.right,Math.max(map.low,-3)-.4,13]:[map.left,map.right,map.low-.6,15-map.low];
   const vw=x1-x0,s=Math.min(W/vw,(H-GROUND())/vh),tx=(W-vw*s)/2-x0*s,tg=H-GROUND()+y0*s;
   const k=Math.min(1,dt*7);if(!cam.s)cam={s,x:tx,g:tg};cam.g+=(tg-cam.g)*k;cam.s+=(s-cam.s)*k;cam.x+=(tx-cam.x)*k;
   const gy=H-GROUND();ctx.setTransform(d,0,0,d,0,0);
@@ -487,13 +431,12 @@ function draw(dt){
   else{
     if(!near)trebuchet();
     for(const b of bodies){const u=b.getUserData(),p=b.getPosition();piece(u.t,p.x,p.y,b.getAngle(),u.hp/PIECE[u.t].hp)}
-    if((S.phase==='raid'||S.phase==='prove')&&!busy){
+    if(S.phase==='raid'&&!busy){
       if(tool!=='ram'&&trace.length){ctx.strokeStyle='rgba(255,246,230,.35)';ctx.lineWidth=.1;ctx.beginPath();trace.forEach((q,i)=>ctx[i?'lineTo':'moveTo'](q.x,q.y));ctx.stroke()}
       if(tool==='treb'||tool==='bomb'){const v=launch();ctx.fillStyle=tool==='bomb'?'#ff8a3c':'#fff6e6';for(let i=1;i<=9;i++){const t=i*.09;ctx.globalAlpha=1-i*.08;ctx.beginPath();ctx.arc(TREB.x+v.x*t,TREB.y+v.y*t-5*t*t,.13,0,7);ctx.fill()}ctx.globalAlpha=1}
-      if(tool==='charge'&&spot){ctx.fillStyle='rgba(255,138,60,.2)';ctx.beginPath();ctx.arc(spot.x,spot.y,BLAST_R,0,7);ctx.fill();ctx.fillStyle='#e2341d';ctx.fillRect(spot.x-.22,spot.y-.22,.44,.44);ctx.fillStyle='#fff6e6';ctx.fillRect(spot.x-.06,spot.y-.22,.12,.44)}
-      if(tool==='ram'&&D)ram(map.tx+3,ramY,groundAt(map,map.tx+3)),ctx.strokeStyle='rgba(255,246,230,.55)',ctx.lineWidth=.1,ctx.setLineDash([.3,.3]),ctx.beginPath(),ctx.moveTo(-3,ramY),ctx.lineTo(1,ramY),ctx.stroke(),ctx.setLineDash([]);
-      else if(tool==='ram'){ctx.strokeStyle='rgba(255,246,230,.55)';ctx.lineWidth=.07;ctx.setLineDash([.25,.25]);ctx.beginPath();ctx.moveTo(-6,ramY);ctx.lineTo(2,ramY);ctx.stroke();ctx.setLineDash([]);ram(-7.4,ramY)}}
-    if(shot){const p=shot.getPosition();if(shot.kind==='ram')D?ram(p.x,shot.v?ramY:p.y,shot.v?p.y-ramY:0):ram(p.x,p.y);else if(shot.kind==='bomb')bombPic(p.x,p.y);else{ctx.fillStyle='#fff6e6';ctx.beginPath();ctx.arc(p.x,p.y,.45,0,7);ctx.fill();ctx.fillStyle='#cbbd9f';ctx.beginPath();ctx.arc(p.x+.12,p.y-.12,.2,0,7);ctx.fill()}}
+      if(tool==='ram')ram(map.tx+3,ramY,groundAt(map,map.tx+3)),ctx.strokeStyle='rgba(255,246,230,.55)',ctx.lineWidth=.1,ctx.setLineDash([.3,.3]),ctx.beginPath(),ctx.moveTo(-3,ramY),ctx.lineTo(1,ramY),ctx.stroke(),ctx.setLineDash([]);
+    }
+    if(shot){const p=shot.getPosition();if(shot.kind==='ram')ram(p.x,shot.v?ramY:p.y,shot.v?p.y-ramY:0);else if(shot.kind==='bomb')bombPic(p.x,p.y);else{ctx.fillStyle='#fff6e6';ctx.beginPath();ctx.arc(p.x,p.y,.45,0,7);ctx.fill();ctx.fillStyle='#cbbd9f';ctx.beginPath();ctx.arc(p.x+.12,p.y-.12,.2,0,7);ctx.fill()}}
   }
   for(const p of parts){ctx.globalAlpha=Math.min(1,p.l*2);ctx.fillStyle=p.c;ctx.fillRect(p.x-p.r,p.y-p.r,p.r*2,p.r*2)}ctx.globalAlpha=1;
   if(flash){ctx.fillStyle=`rgba(255,240,190,${flash.t*2})`;ctx.beginPath();ctx.arc(flash.x,flash.y,BLAST_R*(1.2-flash.t*2),0,7);ctx.fill()}
@@ -525,21 +468,17 @@ function frame(t){const dt=Math.min(.05,(t-prev)/1000||0);prev=t;if(!manual){tic
 /* ---------- Resume after a reload ---------- */
 makeWorld([]);
 function boot(){
-  setTools();
-  if(S.fort)fort0=S.fort;
   const p=S.phase;panel();
   if(p==='passBuild')passBuild();
   else if(p==='build'||p==='settle')build();
-  else if(p==='passProve'||p==='prove'||p==='failProve'){S.phase='passProve';makeWorld(S.fort);panel();pass(S.names[builder()],SHOTS()+' shots','Test fort',()=>startRaid('prove'))}
-  else if(p==='passRaid'||p==='raid'||p==='proved')passRaid();
-  else if(p==='roundOver')showRound();
+  else if(p==='passRaid'||p==='raid')passRaid();
   else if(p==='duelOver')showDuel();
   else if(p==='duelEnd')showEnd();
   else setup();
 }
 quitter('quit');boot();post();if(S.phase==='build'){hide()}
 requestAnimationFrame(frame);
-window.TEST={pack,get tools(){return [S.mode,VAULT_BLAST,TREB_D,RAM_D]},set shots(v){DUEL_SHOTS=v},load:makeWorld,get zoom(){return zoom},get map(){return map},makeMap,reach,groundAt,setMap,V:()=>[V0,V1],PIECE,get TREB(){return TREB},tune(o){eval(Object.keys(o).map(k=>k+'='+o[k]).join(';'))},get S(){return S},set manual(v){manual=v},tick,draw,set aim(v){aim=v},set tool(v){tool=v},set spot(v){spot=v},set ramY(v){ramY=v},surface,fire,finishBuild,panel,get busy(){return busy},get bodies(){return bodies},snapshot};
+window.TEST={pack,get tools(){return [VAULT_BLAST,TREB_D,RAM_D]},load:makeWorld,get zoom(){return zoom},get map(){return map},makeMap,reach,groundAt,setMap,V:()=>[V0,V1],PIECE,get TREB(){return TREB},tune(o){eval(Object.keys(o).map(k=>k+'='+o[k]).join(';'))},get S(){return S},set manual(v){manual=v},tick,draw,set aim(v){aim=v},set tool(v){tool=v},set ramY(v){ramY=v},fire,finishBuild,panel,get busy(){return busy},get bodies(){return bodies},snapshot};
 }
 </script>
 </body>
