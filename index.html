@@ -59,6 +59,9 @@ button:disabled{opacity:.38}
 #hero{width:100%;height:auto;margin:-26px -20px 0;width:calc(100% + 40px);display:block}
 .score{display:grid;gap:6px}.score div{display:flex;justify-content:space-between;background:var(--deep);border-radius:10px;padding:9px 14px;font-weight:600}
 .score b{color:var(--gold);font-size:19px}
+#over .sub{font-weight:700;margin-bottom:-14px}
+.win{background:var(--gold);color:#07343a;border-radius:18px;padding:22px 18px;text-align:center}.win.tie{background:#b9c4c6}.win p{font-weight:700}#over .win h1{font-size:44px;line-height:1.05;margin:6px 0 10px;color:inherit;overflow-wrap:anywhere}.win strong{font-size:30px;font-variant-numeric:tabular-nums}
+.res{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 6px;font-size:14px;line-height:1.35}.res th,.res td{background:var(--deep);padding:9px 10px;text-align:left;vertical-align:top}.res thead th{background:none;padding-block:0;overflow:hidden;text-overflow:ellipsis}.res tr>:first-child{width:64px;border-radius:10px 0 0 10px}.res tr>:last-child{border-radius:0 10px 10px 0}.res b{display:block;font-size:21px;color:var(--gold)}.res tfoot :is(th,td){background:var(--gold);color:#07343a}.res tfoot b{color:inherit;font-size:26px}
 .gal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .gal figure{margin:0;background:var(--deep);border-radius:10px;padding:6px;font-size:13px;text-align:center}
 .gal svg{width:100%;display:block}
@@ -94,13 +97,14 @@ const TOOL={
   treb:{name:'Trebuchet'},
   charge:{name:'Charge'},
   ram:{name:'Ram'}};
-let IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=210, VAULT_BLAST=.23, TREB_D=9.3, RAM_D=2.6, RAM_V=12;
+/* VAULT_CAP: most strength the vault can lose in one shot */
+let VAULT_CAP=999, vaultFloor=-999, IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=210, VAULT_BLAST=.23, TREB_D=9.3, RAM_D=2.6, RAM_V=12;
 /* a vault pushed completely past the screen edge counts as cracked */
 const EDGE_L=-9.4, EDGE_R=10.2;
 const TREB={x:-6.2,y:2.6}, BLAST_R=2.7;
 
 /* ---------- Saved state ---------- */
-const KEY='fort-relay-v1', RULES=8;
+const KEY='fort-relay-v1', RULES=9;
 /* Address that collects results. Empty: players use the Send results button. */
 const RESULTS_URL='';
 let S={phase:'setup',names:['Player 1','Player 2','Player 3','Player 4'],n:4,scores:[0,0,0,0],round:0,log:[]};
@@ -144,6 +148,7 @@ function burst(x,y,c,n){for(let i=0;i<n;i++){const a=Math.random()*6.3,s=1+Math.
 function applyHurt(){
   for(const b of [...bodies]){const u=b.getUserData();
     if(u.hurt){u.hp-=u.hurt;if(u.hurt>12)thump(.12);u.hurt=0}
+    if(u.t==='vault')u.hp=Math.max(u.hp,vaultFloor);
     const p=b.getPosition();
     if(u.hp<=0||p.y<-5||Math.abs(p.x)>30||(u.t==='vault'&&(p.x>EDGE_R||p.x<EDGE_L))){burst(p.x,p.y,PIECE[u.t].c,u.t==='vault'?40:12);bodies.splice(bodies.indexOf(b),1);world.destroyBody(b);if(u.t==='vault')S.cracked=true}}
 }
@@ -229,8 +234,8 @@ function setup(){
   if(S.log.length)on('log',()=>{names();log()});
 }
 /* tool strength per game mode */
-function setTools(){[VAULT_BLAST,TREB_D,RAM_D,BLAST_DMG]=duel()?[.24,12.2,3.1,245]:[.45,9,3,210]}
-function newMatch(){setTools();S.round=0;S.scores=[0,0,0,0];S.offset=Math.floor(Math.random()*SUPPLY.length);passBuild()}
+function setTools(){[VAULT_BLAST,TREB_D,RAM_D,BLAST_DMG,VAULT_CAP]=duel()?[.24,12.2,3.1,245,40]:[.45,9,3,210,999]}
+function newMatch(){setTools();S.round=0;S.turns=[];S.scores=[0,0,0,0];S.offset=Math.floor(Math.random()*SUPPLY.length);passBuild()}
 function endGame(){busy=null;armT=0;drag=null;S.cells=[];S.fort=null;S.cracked=false;makeWorld([]);setup();panel()}
 let quitT=0;
 function quitter(id){const b=$(id);b.onclick=()=>{if(b.dataset.sure)return clearTimeout(quitT),reset(),endGame();b.dataset.sure=1;b.textContent='Confirm end';b.style.background='#b3261e';clearTimeout(quitT);quitT=setTimeout(reset,3000)};
@@ -259,7 +264,7 @@ function passRaid(){S.phase='passRaid';save();makeWorld(S.fort);panel();
 function fire(){
   if(busy||shot)return;
   if(tool==='charge'&&!spot)return;
-  S.usedTools.push(tool);S.shots.push(tool==='treb'?{tool,a:+aim.a.toFixed(3),p:+aim.p.toFixed(3)}:tool==='ram'?{tool,y:+ramY.toFixed(3)}:{tool,x:+spot.x.toFixed(3),y:+spot.y.toFixed(3)});busy=tool;armed=true;quiet=elapsed=0;
+  S.usedTools.push(tool);S.shots.push(tool==='treb'?{tool,a:+aim.a.toFixed(3),p:+aim.p.toFixed(3)}:tool==='ram'?{tool,y:+ramY.toFixed(3)}:{tool,x:+spot.x.toFixed(3),y:+spot.y.toFixed(3)});busy=tool;armed=true;{const v=vaultBody();vaultFloor=v?v.getUserData().hp-VAULT_CAP:-999}quiet=elapsed=0;
   if(tool==='treb'){armT=.35}
   else if(tool==='charge'){const s=spot;spot=null;blast(s.x,s.y)}
   else{shot=world.createBody({type:'dynamic',position:V(-7.6,ramY),bullet:true,gravityScale:0,fixedRotation:true});shot.createFixture(new P.Box(1.3,.36),{density:RAM_D,friction:.05});shot.setLinearVelocity(V(RAM_V,0));shot.kind='ram'}
@@ -289,16 +294,26 @@ function keep(x){S.log.push(Object.assign({id:Date.now().toString(36)+Math.rando
 function duelOver(){
   S.phase='duelOver';const b=builder(),at=1-b,held=!S.cracked;
   const pts=held?prize():0;S.scores[b]+=pts;
-  S.last={held,pts};
+  S.last={held,pts};(S.turns=S.turns||[])[S.round]={b,held,pts,pieces:S.cells.length-1,shots:S.shots.length};
   keep({held,pts,prize:prize(),tool:held?null:S.usedTools[S.usedTools.length-1]});showDuel();
 }
+const lastTurn=()=>S.round+1>=S.rounds*2;
 function showDuel(){
-  const l=S.last,b=S.names[builder()],at=S.names[1-builder()],end=S.round+1>=S.rounds*2;
-  const[x,y]=S.scores,w=x===y?-1:x>y?0:1;
-  show(`<h1>${end?(w<0?'Draw':esc(S.names[w])+' wins'):l.held?'Held':'Cracked'}</h1><p class="big" style="font-size:25px">${esc(b)} +${l.pts||0}</p>${scores()}<button class="go" id="next">${end?'Play again':'Next turn'}</button>${end?'<button id="send">Send results</button>':''}<button id="log">Log</button><button id="end">End game</button>`);
-  if(end)on('send',()=>send('send'));
-  on('next',end?newMatch:()=>{S.round++;passBuild()});
-  on('log',log);on('end',endGame);
+  const l=S.last,end=lastTurn();
+  show(`<p class="sub">Round ${(S.round>>1)+1} of ${S.rounds}</p><h1>${l.held?'Held':'Cracked'}</h1><p class="big" style="font-size:25px">${esc(S.names[builder()])} +${l.pts||0}</p>${scores()}<button class="go" id="next">${end?'Final result':'Next turn'}</button>${end?'':'<button id="log">Log</button><button id="end">End game</button>'}`);
+  on('next',end?()=>{S.phase='duelEnd';save();showEnd()}:()=>{S.round++;passBuild()});
+  if(!end){on('log',log);on('end',endGame)}
+}
+/* final screen: winner, then each round, then totals */
+function showEnd(){
+  const[x,y]=S.scores,w=x===y?-1:x>y?0:1,T=S.turns||[],two=[0,1];
+  const cell=t=>t?`<td><b>${t.pts}</b>${t.held?'Held':'Cracked, shot '+t.shots}<br>${t.pieces} pieces</td>`:'<td>\u2013</td>';
+  const rows=Array.from({length:S.rounds},(_,i)=>`<tr><th scope="row">${i+1}</th>${two.map(p=>cell(T.find((t,k)=>t&&k>>1===i&&t.b===p))).join('')}</tr>`).join('');
+  const sum=p=>{const m=T.filter(t=>t&&t.b===p),o=T.filter(t=>t&&t.b!==p&&!t.held);return `<td><b>${S.scores[p]}</b>${m.filter(t=>t.held).length} held<br>${o.length} cracked</td>`};
+  show(`<div class="win${w<0?' tie':''}"><p>Game over</p><h1>${w<0?'Draw':esc(S.names[w])+' wins'}</h1><strong>${Math.max(x,y)} \u2013 ${Math.min(x,y)}</strong></div>
+  <table class="res"><thead><tr><th scope="col">Round</th>${two.map(p=>`<th scope="col">${esc(S.names[p])}</th>`).join('')}</tr></thead><tbody>${rows}</tbody><tfoot><tr><th scope="row">Total</th>${two.map(sum).join('')}</tr></tfoot></table>
+  <button class="go" id="next">Play again</button><button id="send">Send results</button><button id="log">Log</button><button id="end">Main menu</button>`);
+  on('next',newMatch);on('send',()=>send('send'));on('log',log);on('end',endGame);
 }
 function roundOver(){
   S.phase='roundOver';
@@ -324,7 +339,7 @@ function log(){
   <div class="gal">${mine.slice().reverse().map(x=>`<figure>${mini(x.cells)}${x.held?'Held'+(x.pts?' +'+x.pts:''):x.mode==='duel'?'Shot '+x.shots.length:'Raid '+x.raid}${now.includes(x)?'':'<br>Old rules'}</figure>`).join('')}</div>
   <button class="go" id="back">Back</button>${duel()&&now.length?'<button id="send">Send results</button>':''}<button id="clear">Clear log</button>`);
   if($('send'))on('send',()=>send('send'));
-  on('back',()=>S.phase==='roundOver'?showRound():S.phase==='duelOver'?showDuel():setup());
+  on('back',()=>S.phase==='roundOver'?showRound():S.phase==='duelOver'?showDuel():S.phase==='duelEnd'?showEnd():setup());
   let sure=false;on('clear',()=>{if(!sure){sure=true;$('clear').textContent='Confirm clear';return}S.log=S.log.filter(x=>(x.mode||'relay')!==S.mode);S.phase='setup';setup()});
 }
 
@@ -452,6 +467,7 @@ function boot(){
   else if(p==='passRaid'||p==='raid'||p==='proved')passRaid();
   else if(p==='roundOver')showRound();
   else if(p==='duelOver')showDuel();
+  else if(p==='duelEnd')showEnd();
   else setup();
 }
 quitter('quit');boot();post();if(S.phase==='build'){hide()}
