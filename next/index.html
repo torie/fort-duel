@@ -95,11 +95,16 @@ button:not(:disabled):active{transform:translateY(2px);box-shadow:inset 0 2px 4p
 .win strong{font-family:"Lilita One",Figtree,sans-serif;font-weight:400;font-size:36px}.res tfoot :is(th,td){background:linear-gradient(#ffe06a,#ffbf1c)}
 .bits{position:absolute;inset:0;overflow:hidden;pointer-events:none;height:100%}.bits i{position:absolute;top:-14px;width:9px;height:13px;border-radius:2px;animation:fall 3.4s linear infinite}@keyframes fall{to{transform:translateY(105vh) rotate(700deg)}}
 #dot i,.livebar i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#5fe08a;margin-right:7px}.livebar{height:128px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}.livebar i{background:#ff5a4d;animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.25}}
-#mine{display:grid;gap:8px}#mine button{display:flex;justify-content:space-between;align-items:center}#mine b{font-size:14px;opacity:.75}#mine .mine{opacity:1;background:var(--gold);color:#3a2500;border-radius:99px;padding:3px 11px}
+#over.net #end:not(.go){position:absolute;top:max(12px,env(safe-area-inset-top));right:14px;min-height:42px;padding:0 16px;font-size:14px;width:auto}#over.net{padding-top:max(70px,calc(env(safe-area-inset-top) + 58px))}#over h1 small{font-size:.5em;opacity:.8}
+#ask{position:absolute;inset:0;z-index:5;background:rgba(3,25,29,.72);display:flex;align-items:center;justify-content:center;padding:24px}#ask[hidden],#toast[hidden]{display:none}#ask>div{width:min(100%,340px);background:linear-gradient(#0f5c63,#0a454c);border-radius:22px;padding:24px 20px;display:grid;gap:12px;text-align:center;box-shadow:0 14px 40px rgba(0,0,0,.5)}#ask h1{font-size:32px}#ask p{margin:0 0 6px}#ask .go{min-height:58px}#ask #go{background:none;box-shadow:inset 0 0 0 2px rgba(255,246,230,.28)}
+#toast{position:absolute;z-index:4;top:calc(max(10px,env(safe-area-inset-top)) + 66px);left:50%;transform:translateX(-50%);background:#fff6e6;color:#5a2412;font-weight:800;font-size:18px;border-radius:99px;padding:10px 22px;box-shadow:0 6px 18px rgba(0,0,0,.35);white-space:nowrap;pointer-events:none}
+#mine:empty,#old:empty{display:none}#mine .go b{font-family:Figtree,system-ui,sans-serif;opacity:1}#mine .go .mine{background:#5a2412;color:#ffe9b0}
+#mine,#old{display:grid;gap:8px}#old .mine{opacity:1;background:var(--gold);color:#3a2500;border-radius:99px;padding:3px 11px}#old b{font-size:14px;opacity:.75}:is(#mine,#old) button{display:flex;justify-content:space-between;align-items:center}#mine b{font-size:14px;opacity:.75}#mine .mine{opacity:1;background:var(--gold);color:#3a2500;border-radius:99px;padding:3px 11px}
 #over>:not(.bits){position:relative}.kit img{height:34px;width:46px;object-fit:contain;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}.gal img{width:100%;display:block;border-radius:6px}
 @media (prefers-reduced-motion:reduce){.bits{display:none}}
 </style>
 <section id="over"></section>
+<div id="ask" hidden></div><div id="toast" role="status" hidden></div>
 </main>
 <script src="../planck.min.js"></script>
 <script>
@@ -147,7 +152,7 @@ let KING_CAP=20, kingFloor=-999, IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=280, KI
 let TREB={x:-6.2,y:2.6};
 
 /* ---------- Saved state ---------- */
-const KEY='fort-relay-v1'+(location.pathname.includes('/next/')?'-next':''), RULES=14, VERSION=18;
+const KEY='fort-relay-v1'+(location.pathname.includes('/next/')?'-next':''), RULES=14, VERSION=19;
 /* the match server. The page in /next/ uses the test server. */
 const TESTING=location.pathname.includes('/next/'), SERVER='https://'+(TESTING?'mild-clownfish-145':'third-crab-902')+'.eu-west-1.convex.cloud';
 let net=null;
@@ -341,16 +346,16 @@ async function post(){
 
 /* ---------- Turn flow ---------- */
 let mat='wood',rot=0,sel=null,tool='treb',aim={a:.75,p:.7},left=0,busy=null,armT=0,msg='';
-function show(html,pass){$('over').className=pass?'pass':'';$('over').innerHTML=html;$('over').hidden=false;$('over').scrollTop=0}
+function show(html,pass){$('over').className=(pass?'pass':'')+(net?' net':'');$('over').innerHTML=html;$('over').hidden=false;$('over').scrollTop=0}
 const hide=()=>{$('over').hidden=true};
 const on=(id,f)=>{$(id).onclick=f};
 
 function setup(){
   S.phase='setup';save();
   show(`<div class="hero"><img src="${hero()}" alt="" width="860" height="680"><h1>Fort <b>Duel</b></h1></div>
-  <div class="step"><button id="less" aria-label="Fewer rounds" ${S.rounds<2?'disabled':''}>\u2212</button><span><b>${S.rounds}</b> ${S.rounds===1?'round':'rounds'}</span><button id="more" aria-label="More rounds" ${S.rounds>9?'disabled':''}>+</button></div>
+  <div id="mine"></div><div class="step"><button id="less" aria-label="Fewer rounds" ${S.rounds<2?'disabled':''}>\u2212</button><span><b>${S.rounds}</b> ${S.rounds===1?'round':'rounds'}</span><button id="more" aria-label="More rounds" ${S.rounds>9?'disabled':''}>+</button></div>
   <div class="names">${S.names.map((x,i)=>`<input id="nm${i}" maxlength="12" aria-label="Name of player ${i+1}" value="${esc(x)}">`).join('<span>vs</span>')}</div>
-  <button class="go" id="start">Start</button>${S.log.some(x=>x.mode==='duel')?'<button id="log">Log</button>':''}${canPlayOnline()?'<button id="online">Play online</button><div id="mine"></div>':''}<p style="text-align:center;font-size:13px;max-width:none">Version ${VERSION}${TESTING?' test':''}</p>`);
+  <button class="go" id="start">Start</button>${S.log.some(x=>x.mode==='duel')?'<button id="log">Log</button>':''}${canPlayOnline()?'<button id="online">Play online</button><div id="old"></div>':''}<p style="text-align:center;font-size:13px;max-width:none">Version ${VERSION}${TESTING?' test':''}</p>`);
   const names=()=>{for(let i=0;i<2;i++)S.names[i]=$('nm'+i).value.trim()||'Player '+(i+1)};
   on('less',()=>{names();S.rounds--;setup()});on('more',()=>{names();S.rounds++;setup()});
   on('start',()=>{names();newMatch()});
@@ -360,10 +365,12 @@ function setup(){
 function newMatch(){S.round=0;S.maps=[];S.turns=[];S.scores=[0,0];S.offset=Math.floor(Math.random()*SUPPLY.length);passBuild()}
 function endGame(){if(net)leave();busy=null;zoom=false;armT=0;drag=null;S.cells=[];S.fort=null;S.cracked=false;makeWorld([]);setup();panel()}
 let quitT=0;
-function quitter(id){const b=$(id);b.onclick=()=>{if(net)return endGame();if(b.dataset.sure)return clearTimeout(quitT),reset(),endGame();b.dataset.sure=1;b.textContent='Confirm end';b.style.background='#b3261e';clearTimeout(quitT);quitT=setTimeout(reset,3000)};
+function quitter(id){const b=$(id);b.onclick=()=>{if(net)return askLeave();if(b.dataset.sure)return clearTimeout(quitT),reset(),endGame();b.dataset.sure=1;b.textContent='Confirm end';b.style.background='#b3261e';clearTimeout(quitT);quitT=setTimeout(reset,3000)};
   function reset(){delete b.dataset.sure;b.textContent=net?'Menu':'End game';b.style.background=''}}
 function pass(who,text,label,next){
-  show(`<h1>${esc(who)}</h1>${mapPic(S.phase==='passRaid')}<div class="chips">${text.split('<br>').map(x=>`<span>${x}</span>`).join('')}</div><button class="go" id="next">${label}</button><button id="end">${net?'Menu':'End game'}</button>`,true);quitter('end');
+  if(net&&net.quick){net.quick=false;hide();return next()}
+  const rd=net&&`<p class="sub">Round ${(S.round>>1)+1} of ${S.rounds}${net.v.joined?' \u00b7 vs '+esc(S.names[1-net.v.you]):''}</p>`;
+  show(`${rd||''}<h1>${net?'Your turn':esc(who)}</h1>${mapPic(S.phase==='passRaid')}<div class="chips">${text.split('<br>').map(x=>`<span>${x}</span>`).join('')}</div><button class="go" id="next">${label}</button><button id="end">${net?'Menu':'End game'}</button>`,true);quitter('end');
   on('next',()=>{hide();next()});
 }
 function passBuild(){
@@ -422,7 +429,7 @@ function showEnd(){
   show(`${w<0?'':`<div class="bits">${Array.from({length:26},(_,i)=>`<i style="left:${i*3.9}%;background:${['#ffd23f','#ff7a9c','#7fe0ea','#fff6e6','#e8503a'][i%5]};animation-delay:-${(i*1.37%3.4).toFixed(2)}s;animation-duration:${3+i%4*.5}s"></i>`).join('')}</div>`}<div class="win${w<0?' tie':''}">${w<0?'':`<svg viewBox="-13 -10 26 18" aria-hidden="true">${crown}</svg>`}<p>Game over</p><h1>${w<0?'Draw':esc(S.names[w])+' wins'}</h1><strong>${Math.max(x,y)} \u2013 ${Math.min(x,y)}</strong></div>
   <table class="res"><thead><tr><th scope="col">Round</th>${two.map(p=>`<th scope="col">${esc(S.names[p])}</th>`).join('')}</tr></thead><tbody>${rows}</tbody><tfoot><tr><th scope="row">Total</th>${two.map(sum).join('')}</tr></tfoot></table>
   <button class="go" id="next">Play again</button><button id="send">Send results</button><button id="log">Log</button><button id="end">Main menu</button>`);
-  if(net){setSeat(net.code,{ended:1});$('send').remove();$('log').remove();$('next').textContent='New match';on('next',()=>{endGame();onlineSetup()});on('end',endGame);return}
+  if(net){$('over').classList.remove('net');setSeat(net.code,{ended:1});$('send').remove();$('log').remove();$('next').textContent='New match';on('next',()=>{endGame();onlineSetup()});on('end',endGame);return}
   on('next',newMatch);on('send',()=>send('send'));on('log',log);on('end',endGame);
 }
 const scores=()=>`<div class="score">${S.names.map((n,i)=>[n,S.scores[i]]).sort((a,b)=>b[1]-a[1]).map(([n,s])=>`<div><span>${esc(n)}</span><b>${s}</b></div>`).join('')}</div>`;
@@ -453,7 +460,7 @@ function panel(){
     h.innerHTML=`<div class="kit">${Object.keys(PIECE).reverse().map(t=>{const n=(t==='king'?1:supply()[t]||0)-used(t);return`<button class="pick" data-m="${t}" aria-pressed="${mat===t}">${icon(t,mat===t?rot:0)}<span>${PIECE[t].name} <b>${n}</b></span></button>`}).join('')}</div>
     <div class="row"><button id="wipe">Clear</button><button id="turn" ${single(mat)&&!sel?'disabled':''}>Rotate</button><button class="go" id="done">Finish</button></div>`;
     h.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{if(performance.now()-dropped<80)return;if(mat===b.dataset.m&&!single(mat)&&!sel)rot=(rot+1)%4;else if(mat!==b.dataset.m){mat=b.dataset.m;rot=0}sel=null;panel()});
-    on('wipe',()=>{S.cells=[];sel=null;mat='king';rot=0;panel()});on('turn',()=>{if(sel&&S.cells.includes(sel))turnPlaced();else rot=(rot+1)%4;panel()});on('done',finishBuild);
+    on('wipe',()=>{S.cells=[];sel=null;mat='king';rot=0;panel()});on('turn',()=>{if(sel&&S.cells.includes(sel))turnPlaced();else rot=(rot+1)%4;panel()});on('done',()=>{if(S.cells.some(c=>c.t!=='king')||$('done').dataset.sure)return finishBuild();$('done').dataset.sure=1;$('done').textContent='No walls. Sure?'});
   }else if(ph==='raid'){
     const n=S.usedTools.length;
     $('who').textContent='Attack';
@@ -567,7 +574,7 @@ function step(dt){
 function tick(dt){
   if(S.phase==='watch'&&play){if(play.live)liveTick(dt);else if(play.rec)replayTick(dt)}
   if(net)beam();
-  if(S.phase==='build'){left-=dt;$('count').textContent=Math.max(0,Math.ceil(left));if(left<=0){left=0;finishBuild()}}
+  if(S.phase==='build'&&$('ask').hidden){const c=Math.ceil(left);left-=dt;if(net&&Math.ceil(left)!==c)netSave();$('count').textContent=Math.max(0,Math.ceil(left));if(left<=0){left=0;finishBuild()}}
   if(S.phase==='settle'||busy&&S.phase!=='watch'){
     acc=Math.min(.1,acc+dt);while(acc>=1/60){step(1/60);acc-=1/60;record()}
     const end=quiet>.15&&elapsed>.7||elapsed>WAIT||(S.cracked&&elapsed>1.6);
@@ -791,8 +798,8 @@ function server(){
     s.onerror=()=>{linked=null;s.remove();no(new Error('No connection'))};document.head.append(s)}));
 }
 const me=()=>({code:net.code,token:net.token});
-const oops=(e,again)=>{const here=net;console.error(e);show(`<h1 class="mid">Something went wrong</h1><p class="mid">${esc(e&&e.data||'No connection')}</p><button class="go" id="next">Try again</button><button id="end">Menu</button>`);on('next',()=>{if(net===here)again()});on('end',endGame)};
-const busyPic=t=>{show(`<h1 class="mid" style="margin:auto 0">${t}</h1><button id="end">Menu</button>`);on('end',endGame)};
+const oops=(e,again)=>{const here=net;console.error(e);show(`<h1 class="mid">Something went wrong</h1><p class="mid">${esc(e&&e.data||'No connection')}</p><button class="go" id="next">Try again</button><button id="end">Menu</button>`);on('next',()=>{if(net===here)again()});on('end',askLeave)};
+const busyPic=t=>{show(`<h1 class="mid" style="margin:auto 0">${t}</h1><button id="end">Menu</button>`);on('end',askLeave)};
 const matchUrl=own=>location.origin+location.pathname+'#m='+net.code+(own?'.'+net.token:'');
 async function share(url,text,id){
   if(navigator.share)try{await navigator.share({text,url});return}catch(e){if(e.name==='AbortError')return}
@@ -824,11 +831,13 @@ function openMatch(code,token){
   server().then(s=>{if(net!==here)return;net.s=s;net.stop=s.watch('get',me(),v=>{if(net===here)news(v)});presence()}).catch(e=>{if(net===here)oops(e,()=>openMatch(code))});
 }
 function leave(){
+  if(S.phase==='build')netSave();$('ask').hidden=true;$('toast').hidden=true;
   net.stop();if(net.peerStop)net.peerStop();if(net.tv)net.tv();net=null;play=null;S=localS;localS=null;busy=null;zoom=false;armT=0;land=map=null;document.title='Fort Duel';
   history.replaceState(null,'',location.pathname+location.search);$('quit').textContent='End game';
 }
 function news(v){
-  net.v=v;
+  const was=net.v;net.v=v;if(v&&was&&!was.joined&&v.joined&&!v.you)toast(v.names[1]+' joined');
+  if(v&&v.you>=0){const a=seats()[net.code]||{},opp=v.joined?v.names[1-v.you]:'',done=v.phase==='done';if(!net.kept||a.opp!==opp||!!a.done!==done){net.kept=true;setSeat(net.code,{token:net.token,opp,done})}}
   if(v){S.names=[v.names[0],v.names[1]||'Friend'];S.rounds=v.rounds;S.offset=v.offset;S.maps=v.seeds.slice();S.turns=v.turns.map((t,i)=>({...t,map:MAPS[v.seeds[i>>1]%MAPS.length]}))}
   if(net.flow!=='turn')route();
 }
@@ -839,6 +848,7 @@ function route(){
   if(v.format>FORMAT)return problem('New version','Reload the page to continue.');
   if(net.flow==='live'&&busy)return;
   if(v.you<0)return v.joined?problem('Match is full','If this is your match, open it on the phone where you started.'):joinPage();
+  if(net.hello)return hello();
   if(net.wait&&!net.wait(v))return;net.wait=null;
   const t=v.turn,b=t%2,seen=a.seen||0;document.title='Fort Duel';
   if(seen<v.turns.length)return v.turns[seen].b===v.you?watch(seen):result(seen);
@@ -855,19 +865,25 @@ function route(){
 const shotsSeen=t=>{const w=(seats()[net.code]||{}).watched;return w&&w.turn===t?w.n:0};
 function setTurn(t){S.round=t;S.site=null;S.cells=[];S.fort=null;S.cracked=false;S.usedTools=[];S.shots=[];
   S.scores=[0,0];net.v.turns.slice(0,t).forEach(x=>{S.scores[x.held?x.b:1-x.b]+=x.pts})}
-function problem(t,p){net.flow='idle';show(`<h1 class="mid">${t}</h1><p class="mid">${p}</p><button class="go" id="end">Menu</button>`);on('end',()=>{if(t==='Match not found')setSeat(net.code,null);endGame()})}
+function problem(t,p){net.flow='idle';show(`<h1 class="mid">${t}</h1><p class="mid">${p}</p><button class="go" id="end">Menu</button>`);on('end',()=>{if(t==='Match not found')setSeat(net.code,null);if((seats().invite||{}).code===net.code)setSeat('invite',null);endGame()})}
 function joinPage(){
-  net.flow='join';if($('nick'))return;const v=net.v;setTurn(0);
+  net.flow='join';if($('nick'))return;const v=net.v;setTurn(0);setSeat('invite',{code:net.code,name:v.names[0]});
   show(`<h1>${esc(v.names[0])}</h1><div class="chips"><span>challenges you</span><span>${v.rounds} ${v.rounds===1?'round':'rounds'}</span></div><input id="nick" maxlength="12" placeholder="Your nickname" aria-label="Your nickname" autocomplete="off" value="${esc((seats().me||{}).nick||'')}" style="max-width:340px;text-align:center"><button class="go" id="next">Join</button><button id="end">Menu</button>`,true);
-  on('end',endGame);on('next',async()=>{const name=$('nick').value.trim(),here=net;if(!name){$('nick').focus();return}
-    $('next').disabled=true;try{await net.s.call('join',{...me(),name});if(net!==here)return;setSeat('me',{nick:name});setSeat(net.code,{token:net.token,seen:0});net.flow='idle';route()}catch(e){if(net===here)oops(e,()=>{$('over').innerHTML='';route()})}});
+  on('end',askLeave);on('next',async()=>{const name=$('nick').value.trim(),here=net;if(!name){$('nick').focus();return}
+    $('next').disabled=true;net.hello=1;try{await net.s.call('join',{...me(),name});if(net!==here)return;setSeat('invite',null);setSeat('me',{nick:name});setSeat(net.code,{token:net.token,seen:0});net.flow='idle';route()}catch(e){here.hello=0;if(net===here)oops(e,()=>{$('over').innerHTML='';route()})}});
+}
+/* the first screen after you join */
+function hello(){
+  if(net.hello>1)return;net.hello=2;net.flow='idle';const v=net.v,t=v.turn,ready=v.phase==='attack',[a,b]=S.names.map(esc);setTurn(t);S.phase='net';setMap();
+  show(`<p class="sub">Match started</p><h1>${a}<br><small>vs</small><br>${b}</h1><div class="chips"><span>${v.rounds} ${v.rounds===1?'round':'rounds'}</span><span>${ready?'You attack first':a+' builds first'}</span></div><button class="go" id="next">${ready?'Attack':'Watch '+a}</button><button id="end">Menu</button>`,true);
+  on('end',askLeave);on('next',()=>{net.hello=0;net.quick=net.v.phase==='attack';route()});
 }
 function waitPage(){
   const v=net.v,t=v.turn,build=v.phase==='build',who=S.names[1-v.you];net.flow='idle';setTurn(t);S.scores=v.scores;S.phase='net';setMap();
   if(!v.joined)show(`<h1 class="mid">Castle ready</h1>${moodPic(true)}<p id="dot" hidden></p><p class="mid">Send the link to one friend. Whoever opens it first takes the other side.</p><button class="go" id="share">Send link</button><button id="own">Continue on another phone</button><button id="end">Menu</button>`);
   else show(`<p class="sub mid">Round ${(t>>1)+1} of ${S.rounds}</p><h1 class="mid">${esc(who)}</h1><p class="big mid" style="font-size:25px;color:var(--gold)">${build?'is building':'is attacking'}</p><p id="dot" class="mid" ${peerHere()?'':'hidden'}><i></i>Here now</p><div style="align-self:center">${mapPic(false)}</div>${scores()}<button class="go" id="share">Remind ${esc(who)}</button><button id="own">Continue on another phone</button><button id="end">Menu</button>`);
   on('share',()=>share(matchUrl(),v.joined?'Your turn in Fort Duel':S.names[v.you]+' challenges you in Fort Duel','share'));
-  on('own',()=>share(matchUrl(true),'My own link to a Fort Duel match. Do not send it to others.','own'));on('end',endGame);
+  on('own',()=>share(matchUrl(true),'My own link to a Fort Duel match. Do not send it to others.','own'));on('end',askLeave);
 }
 function result(t){
   net.flow='idle';const x=S.turns[t];setTurn(t+1);S.round=t;S.last=x;S.phase='net';showDuel();
@@ -879,18 +895,22 @@ async function myBuild(t){
   const here=net;setTurn(t);busyPic('Loading');
   try{const c=await net.s.call('clock',{...me(),turn:t});if(net!==here)return;
     if(!c){net.clock=false;return passBuild()}
-    const d=drafted();runClock(c,d&&d.code===net.code&&d.turn===t?d.cells:[])}catch(e){if(net===here)oops(e,()=>myBuild(t))}
+    const d=drafted(),ok=d&&d.turn===t&&Array.isArray(d.cells),cells=ok?d.cells:[],n=cells.filter(x=>x.t!=='king').length,rest=ok&&d.left>=0?Math.max(1,d.left):BUILD_SECONDS;
+    S.site=c.site;S.cells=cells;S.phase='net';setMap();pass('',`${Math.ceil(rest)} seconds left<br>${n} ${n===1?'piece':'pieces'}`,'Continue building',()=>runClock(c,cells,rest))}catch(e){if(net===here)oops(e,()=>myBuild(t))}
 }
-function runClock(c,cells){S.site=c.site;S.cells=cells;S.left=Math.max(.05,BUILD_SECONDS-c.gone);net.clock=true;hide();setMap();build()}
+/* the clock runs only while the builder looks at the castle. The phone keeps the time that is left. */
+function runClock(c,cells,rest=BUILD_SECONDS){S.site=c.site;S.cells=cells;S.left=rest;net.clock=true;hide();setMap();build()}
 async function startClock(){
   const here=net,t=S.round;if(net.starting)return;net.starting=true;
-  try{const c=await net.s.call('startBuild',{...me(),turn:t,site:S.site});if(net===here)runClock(c,[])}catch(e){if(net===here)oops(e,()=>myBuild(t))}here.starting=false;
+  try{const c=await net.s.call('startBuild',{...me(),turn:t,site:S.site});if(net===here)c.gone>1?myBuild(t):runClock(c,[])}catch(e){if(net===here)oops(e,()=>myBuild(t))}here.starting=false;
 }
-const drafted=()=>{try{return JSON.parse(localStorage.getItem(SEATS+'-draft'))}catch(e){return null}};
-function netSave(){if(S.phase==='build')try{localStorage.setItem(SEATS+'-draft',JSON.stringify({code:net.code,turn:S.round,cells:S.cells}))}catch(e){}}
+/* an unfinished castle for each match: pieces and time left */
+const drafts=()=>{try{return JSON.parse(localStorage.getItem(SEATS+'-draft'))||{}}catch(e){return{}}},drafted=()=>drafts()[net.code];
+function setDraft(x){const a=drafts();if(x)a[net.code]=x;else delete a[net.code];try{localStorage.setItem(SEATS+'-draft',JSON.stringify(a))}catch(e){}}
+function netSave(){if(S.phase==='build')setDraft({turn:S.round,cells:S.cells,left})}
 function sendCastle(){
   const here=net,t=S.round,args={...me(),turn:t,left:Math.max(0,Math.round(S.left)),cells:JSON.stringify(S.cells),fort:JSON.stringify(S.fort)};S.phase='net';panel();
-  const go=()=>{busyPic('Saving');net.flow='idle';net.wait=v=>v.turn>t||v.phase!=='build';net.s.call('finishBuild',args).then(()=>{if(net===here)route()}).catch(e=>{if(net===here){net.flow='turn';oops(e,go)}})};go();
+  const go=()=>{busyPic('Saving');net.flow='idle';net.wait=v=>v.turn>t||v.phase!=='build';net.s.call('finishBuild',args).then(()=>{if(net===here){setDraft();route()}}).catch(e=>{if(net===here){net.flow='turn';oops(e,go)}})};go();
 }
 async function myAttack(t){
   const here=net;setTurn(t);busyPic('Loading');
@@ -934,7 +954,7 @@ async function watch(t){
     if(!d||n>=d.shots.length)return after();
     S.site=d.site;S.cells=JSON.parse(d.cells);S.phase='watch';makeWorld([]);play={shots:d.shots,i:n,turn:t,after};
     const go=()=>{net.live=t;hide();nextReplay();panel()};if(live)return go();
-    show(`<h1>${esc(S.names[1-t%2])}</h1><div class="chips"><span>attacks your castle</span></div>${mapPic(true)}<button class="go" id="next">Watch</button><button id="end">Menu</button>`,true);on('next',go);on('end',endGame);
+    show(`<h1>${esc(S.names[1-t%2])}</h1><div class="chips"><span>attacks your castle</span></div>${mapPic(true)}<button class="go" id="next">Watch</button><button id="end">Menu</button>`,true);on('next',go);on('end',askLeave);
     bodies=ghosts(JSON.parse(d.shots[n].rec).s);
   }catch(e){if(net===here)oops(e,()=>watch(t))}
 }
@@ -1039,16 +1059,30 @@ function endLive(seen){
   net.live=play.turn;if(!seen){net.flow='idle';play=null;S.phase='net'}route();
 }
 
-/* the list of matches on the start screen */
-async function myMatches(){
-  const all=seats(),codes=Object.keys(all).filter(c=>all[c].token).sort((a,b)=>all[b].at-all[a].at).slice(0,8);if(!codes.length)return;
-  let l;try{l=await(await server()).ask('list',{seats:codes.map(code=>({code,token:all[code].token}))})}catch(e){return}
-  const box=$('mine');if(!box||net)return;
-  l.forEach((m,i)=>{if(!m)setSeat(codes[i],null)});
-  const rows=l.filter(m=>m&&!(m.done&&(seats()[m.code]||{}).ended));
-  box.innerHTML=rows.map(m=>`<button data-c="${m.code}"><span>${esc(m.names[1-m.you]||'Waiting for a friend')}</span><b class="${m.yours?'mine':''}">${m.done?'Finished':m.yours?'Your turn':'Waiting'}</b></button>`).join('');
-  box.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>openMatch(b.dataset.c));
+/* ----- matches on the start screen: first what this phone knows, then the status from the server ----- */
+function rejoin(rows){
+  const box=$('mine'),old=$('old');if(!box)return;const inv=seats().invite,L=inv?[{code:inv.code,text:'Join '+inv.name,tag:'New'}]:[];
+  for(const m of rows)L.push({code:m.code,text:m.opp?'Rejoin '+m.opp:'Rejoin match',tag:m.tag||'',mine:m.tag==='Your turn'});
+  const b=(m,go)=>`<button data-c="${esc(m.code)}" class="${go?'go':''}"><span>${esc(m.text)}</span><b class="${m.mine?'mine':''}">${m.tag}</b></button>`;
+  box.innerHTML=L.slice(0,1).map(m=>b(m,true)).join('');old.innerHTML=L.slice(1).map(m=>b(m)).join('');$('start').classList.toggle('go',!L.length);
+  document.querySelectorAll('#mine [data-c],#old [data-c]').forEach(b=>b.onclick=()=>openMatch(b.dataset.c));
 }
+async function myMatches(){
+  const all=seats(),codes=Object.keys(all).filter(c=>all[c].token&&!all[c].ended).sort((a,b)=>all[b].at-all[a].at).slice(0,8);
+  rejoin(codes.filter(c=>all[c].opp!=null).map(code=>({code,opp:all[code].opp})));if(!codes.length)return;
+  let l;try{l=await(await server()).ask('list',{seats:codes.map(code=>({code,token:all[code].token}))})}catch(e){return}
+  if(!$('mine')||net)return;
+  l.forEach((m,i)=>{if(!m)setSeat(codes[i],null)});
+  rejoin(l.filter(m=>m).map(m=>({code:m.code,opp:m.names[1-m.you]||'',tag:m.done?'Finished':m.yours?'Your turn':'Waiting'})));
+}
+/* ----- leave ----- */
+const askLeave=()=>{
+  const v=net&&net.v;if(!v||v.phase==='done'||net.flow==='idle'&&!net.hello&&!peerHere())return endGame();
+  const a=$('ask');a.innerHTML=`<div><h1>Leave match?</h1><p>${v.you<0?'You can join later':'You can rejoin'} from the start screen.</p><button class="go" id="stay">Keep playing</button><button id="go">Leave</button></div>`;
+  a.hidden=false;on('stay',()=>{a.hidden=true});on('go',endGame);
+};
+let toastT=0;
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{e.hidden=true},3500)}
 function fromLink(){const m=location.hash.match(/^#m=([A-Za-z0-9_-]{20,40})(?:\.([A-Za-z0-9_-]{20,40}))?$/);if(!m||!canPlayOnline()||net&&net.code===m[1])return false;openMatch(m[1],m[2]);return true}
 addEventListener('hashchange',fromLink);
 
