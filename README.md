@@ -21,15 +21,21 @@ The **Send results** button shares one line of text for each turn. It contains n
 | shots | `t` stone, `b` bomb or `f` fire ball: angle.power.king strength |
 | map | seed.castle site. `makeMap(seed)` makes the land again. `placed(land, site)` puts the castle on it. The remainder of seed / 8 gives the type: 0 Plains, 1 Hill, 2 Island, 3 Ridge, 4 Terraces, 5 Canyon, 6 Valley, 7 Twin hills |
 
-The table applies to rules 12 to 14. Rules 14 has 60 seconds to build, not 30. Rules 11 and earlier have a vault (`V`) in place of the king, no turned shapes and 3 shots. Rules 10 and earlier also have `r` (ram) and `c` (charge) shots, a grid with 9 columns and other maps.
+The table applies to rules 12 and later. Rules 14 has 60 seconds to build, not 30. Rules 11 and earlier have a vault (`V`) in place of the king, no turned shapes and 3 shots. Rules 10 and earlier also have `r` (ram) and `c` (charge) shots, a grid with 9 columns and other maps.
 
 Angle, power, height, x and y are multiplied by 1000 (by 100 in rules 7). King strength is the value after the shot, from 60 to 0. One heart is 20.
 
 To collect results automatically, follow the steps in `results/Code.gs`.
 
-## Server
+## Match server
 
-`wrangler.jsonc` and `server/` run the game on Cloudflare Workers. `npm run dev` starts it on your computer. `/api/health` answers `{"ok":true}` when the server works.
+Online matches use [Convex](https://convex.dev). The server code is in `convex/`.
+
+- A push to `main` releases it to the production server.
+- A push to `online` releases it to the test server. The page `/next/` uses the test server.
+- `npm test` tests the rules. GitHub also plays a match on a real Convex server for each branch.
+
+The server keeps nicknames, castles and shots. It removes a match after 30 days without a turn. The table `results` keeps one line for each turn, without names. The line has the same format as in Results, with `online` in place of the ID.
 
 ## Tune the game
 
