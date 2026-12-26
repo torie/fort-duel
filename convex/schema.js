@@ -29,6 +29,10 @@ export default defineSchema({
     match: v.id('matches'), turn: v.number(), n: v.number(), tool: v.string(), a: v.number(), p: v.number(),
     hp: v.number(), popped: v.boolean(), state: v.string(), rec: v.string(),
   }).index('by_match', ['match', 'turn', 'n']),
+  // What the active player does now. One row for each match, replaced many times. Only the other player reads it.
+  lives: defineTable({ match: v.id('matches'), turn: v.number(), data: v.string() }).index('by_match', ['match']),
+  // Who has the match open.
+  here: defineTable({ match: v.id('matches'), seat: v.number(), at: v.number() }).index('by_match', ['match', 'seat']),
   // Results without names or match codes.
   results: defineTable({ line: v.string() }),
 });

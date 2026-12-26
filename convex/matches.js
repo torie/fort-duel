@@ -166,13 +166,59 @@ export const land = mutation({
   },
 });
 
+/* ----- live view ----- */
+const liveOf = (ctx, m) => ctx.db.query('lives').withIndex('by_match', q => q.eq('match', m._id)).unique();
+const hereOf = (ctx, m, s) => ctx.db.query('here').withIndex('by_match', q => q.eq('match', m._id).eq('seat', s)).unique();
+
+/* the active player shows what he does. A late message is ignored. */
+export const show = mutation({
+  args: { ...who, turn: v.number(), data: v.string() },
+  handler: async (ctx, args) => {
+    const [m, s] = await seat(ctx, args), b = m.turn % 2;
+    if (m.phase === 'done' || m.turn !== args.turn || s !== (m.phase === 'build' ? b : 1 - b)) return null;
+    text(args.data, 20000);
+    const row = await liveOf(ctx, m);
+    if (row) await ctx.db.patch(row._id, { turn: m.turn, data: args.data });
+    else await ctx.db.insert('lives', { match: m._id, turn: m.turn, data: args.data });
+    return null;
+  },
+});
+export const live = query({
+  args: who,
+  handler: async (ctx, args) => {
+    const [m, s] = await seat(ctx, args);
+    if (s < 0) no('Not your match');
+    const row = await liveOf(ctx, m);
+    return row && { turn: row.turn, data: row.data };
+  },
+});
+export const here = mutation({
+  args: who,
+  handler: async (ctx, args) => {
+    const [m, s] = await seat(ctx, args);
+    if (s < 0) return null;
+    const row = await hereOf(ctx, m, s);
+    if (row) await ctx.db.patch(row._id, { at: Date.now() });
+    else await ctx.db.insert('here', { match: m._id, seat: s, at: Date.now() });
+    return null;
+  },
+});
+/* the last time that the other player had the match open */
+export const peer = query({
+  args: who,
+  handler: async (ctx, args) => {
+    const [m, s] = await seat(ctx, args);
+    return s < 0 ? null : (await hereOf(ctx, m, 1 - s))?.at ?? null;
+  },
+});
+
 /* removes matches that nobody has touched for 30 days */
 export const clean = internalMutation({
   args: {},
   handler: async ctx => {
     const old = await ctx.db.query('matches').withIndex('by_updated', q => q.lt('updated', Date.now() - KEEP_DAYS * 864e5)).take(20);
     for (const m of old) {
-      for (const t of ['shots', 'forts']) for (const r of await ctx.db.query(t).withIndex('by_match', q => q.eq('match', m._id)).collect()) await ctx.db.delete(r._id);
+      for (const t of ['shots', 'forts', 'lives', 'here']) for (const r of await ctx.db.query(t).withIndex('by_match', q => q.eq('match', m._id)).collect()) await ctx.db.delete(r._id);
       await ctx.db.delete(m._id);
     }
     return old.length;

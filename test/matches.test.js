@@ -73,3 +73,12 @@ test('the start screen list shows whose turn it is', async () => {
   await build(t, A, 0);
   expect((await t.query(api.list, { seats: [A] }))[0].yours).toBe(false);
 });
+test('only the active player can show, only a player can look', async () => {
+  const t = await start(); await t.mutation(api.join, { ...B, name: 'Bo' });
+  await t.mutation(api.show, { ...B, turn: 0, data: 'no' }); expect(await t.query(api.live, A)).toBe(null);
+  await t.mutation(api.show, { ...A, turn: 0, data: 'one' }); await t.mutation(api.show, { ...A, turn: 0, data: 'two' });
+  expect(await t.query(api.live, B)).toEqual({ turn: 0, data: 'two' });
+  await expect(t.query(api.live, X)).rejects.toThrow('Not your match');
+  expect(await t.query(api.peer, A)).toBe(null); await t.mutation(api.here, B); await t.mutation(api.here, X);
+  expect(await t.query(api.peer, A)).toBeGreaterThan(0); expect(await t.query(api.peer, X)).toBe(null);
+});
