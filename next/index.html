@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fort Duel">
 <meta name="theme-color" content="#0f5c63">
-<link rel="icon" href="../icon.png">
-<link rel="apple-touch-icon" href="../icon.png">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Figtree:wght@400;600;800&display=swap">
 <style>
 :root{--sky:#0f5c63;--deep:#07343a;--clay:#d9653b;--gold:#ffd23f;--paper:#fff6e6;color-scheme:dark}
@@ -106,7 +106,7 @@ button:not(:disabled):active{transform:translateY(2px);box-shadow:inset 0 2px 4p
 <section id="over"></section>
 <div id="ask" hidden></div><div id="toast" role="status" hidden></div>
 </main>
-<script src="../planck.min.js"></script>
+<script src="planck.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id), P=window.planck, V=(x,y)=>new P.Vec2(x,y);
@@ -792,7 +792,7 @@ let localS=null,linked=null;
 /* loads the Convex client the first time that it is necessary */
 function server(){
   if(window.NETTEST)return Promise.resolve(window.NETTEST);
-  return linked||(linked=new Promise((ok,no)=>{const s=document.createElement('script');s.src='../convex.js';s.onload=()=>{
+  return linked||(linked=new Promise((ok,no)=>{const s=document.createElement('script');s.src='convex.js';s.onload=()=>{
     const q=new URLSearchParams(location.search).get('server'),url=q&&/^http:\/\/127\.0\.0\.1:\d+$/.test(q)?q:SERVER,c=new convex.ConvexClient(url),f=n=>convex.anyApi.matches[n];
     ok({watch:(n,args,cb)=>c.onUpdate(f(n),args,cb,()=>cb(null)),call:(n,args)=>c.mutation(f(n),args),ask:(n,args)=>c.query(f(n),args)})};
     s.onerror=()=>{linked=null;s.remove();no(new Error('No connection'))};document.head.append(s)}));
