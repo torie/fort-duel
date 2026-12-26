@@ -19,7 +19,7 @@ The **Send results** button shares one line of text for each turn. It contains n
 | pieces | W wood, B beam, S stone, T steel, V vault, then column and row |
 | shots | `t` angle.power.vault, `r` height.vault, `c` x.y.vault |
 
-Angle, power, height, x and y are multiplied by 100. `vault` is the vault strength after the shot, from 60 to 0.
+Angle, power, height, x and y are multiplied by 1000 (by 100 in rules 7). `vault` is the vault strength after the shot, from 60 to 0.
 
 To collect results automatically, follow the steps in `results/Code.gs`.
 
