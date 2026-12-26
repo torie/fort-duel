@@ -1,17 +1,18 @@
-name: Test match server
+name: Test
 on:
-  push:
-    branches-ignore: [main]
-    paths: ['convex/**', 'test/**', 'package.json', 'package-lock.json', '.github/workflows/test.yml']
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref: { type: string, default: '' }
+  pull_request:
 permissions:
   contents: read
 jobs:
-  test:
+  server:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -23,3 +24,16 @@ jobs:
           for i in $(seq 60); do grep -q "functions ready" convex.log && break; sleep 2; done
           cat convex.log
           node test/smoke.mjs "$(grep -h '^CONVEX_URL=' .env.local | cut -d= -f2- | cut -d' ' -f1)"
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: pip install playwright pillow && playwright install --with-deps chromium-headless-shell
+      - name: Play the game in a browser
+        working-directory: test/browser
+        run: python3 run.py join live net duel drag

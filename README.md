@@ -1,6 +1,6 @@
 # Fort Duel
 
-A pass-and-play physics game for one phone.
+A physics game for two players, on one phone or online.
 
 Play: https://torie.github.io/fort-duel/
 
@@ -31,11 +31,31 @@ To collect results automatically, follow the steps in `results/Code.gs`.
 
 Online matches use [Convex](https://convex.dev). The server code is in `convex/`.
 
-- A push to `main` releases it to the production server.
-- A push to `online` releases it to the test server. The page `/next/` uses the test server.
-- `npm test` tests the rules. GitHub also plays a match on a real Convex server for each branch.
+- `npm test` tests the rules.
 
 The server keeps nicknames, castles and shots. It removes a match after 30 days without a turn. The table `results` keeps one line for each turn, without names. The line has the same format as in Results, with `online` in place of the ID.
+
+## Releases
+
+| | Test | Production |
+|---|---|---|
+| Branch | `dev` | `main` |
+| Page | https://torie.github.io/fort-duel/next/ | https://torie.github.io/fort-duel/ |
+| Server and results | test server | production server |
+| Update | Each push to `dev` | Actions, **Release to production**, **Run workflow** |
+
+- Do all work on `dev`. Do not push to `main`.
+- GitHub tests the server and the game first. If a test fails, nothing changes.
+- The release job puts `dev` into `main`, updates the server and then the page, and adds a version tag.
+- Increase `VERSION` in `index.html` before each release.
+- The folder `next/` on `main` is the test page. GitHub makes it from `dev`.
+
+## Test the game
+
+Run `npm ci` and `pip install playwright pillow`. Then, in `test/browser`:
+
+- `python3 run.py join live net duel drag` plays the game in a browser.
+- `balance.py` simulates attacks on the castles in `gen.json` to compare rules.
 
 ## Tune the game
 

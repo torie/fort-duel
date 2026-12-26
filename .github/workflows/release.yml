@@ -1,0 +1,44 @@
+# The only way to production: Actions > Release to production > Run workflow.
+name: Release to production
+on:
+  workflow_dispatch:
+    inputs:
+      check_only: { type: boolean, default: false, description: 'Only check. Do not release.' }
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+    with: { ref: dev }
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - name: Put dev into main
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ver() { git show "$1:index.html" | grep -o 'VERSION=[0-9]*' | cut -d= -f2; }
+          new=$(ver origin/dev); old=$(ver origin/main); echo "production $old, dev $new"
+          if ! git diff --quiet origin/main origin/dev -- index.html && [ "$new" -le "$old" ]; then echo "::error::Increase VERSION in index.html"; exit 1; fi
+          git merge --no-ff --no-commit origin/dev || true
+          git checkout HEAD -- next
+          test -z "$(git diff --name-only --diff-filter=U)"
+          git diff --cached --quiet || git commit -qm "Release version $new"
+          echo "version=$new" >> "$GITHUB_OUTPUT"; git diff --stat origin/main HEAD
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Production server
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          DRY: ${{ inputs.check_only && '--dry-run' || '' }}
+        run: npx convex deploy --typecheck disable $DRY
+      - name: Production page
+        if: ${{ !inputs.check_only }}
+        run: |
+          git tag -f "v${{ steps.merge.outputs.version }}"
+          git push origin HEAD:main && git push -f origin "v${{ steps.merge.outputs.version }}"
