@@ -1,0 +1,25 @@
+name: Release test server
+on:
+  push:
+    branches: [online]
+    paths: ['convex/**', 'package.json', 'package-lock.json', '.github/workflows/test-server.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: test-server
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEV_DEPLOY_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - if: env.CONVEX_DEPLOY_KEY == ''
+        run: echo "::warning::CONVEX_DEV_DEPLOY_KEY is not set"
+      - if: env.CONVEX_DEPLOY_KEY != ''
+        run: npx convex deploy --typecheck disable || npx convex dev --once --typecheck disable
+      - if: env.CONVEX_DEPLOY_KEY != ''
+        run: node test/smoke.mjs https://mild-clownfish-145.eu-west-1.convex.cloud

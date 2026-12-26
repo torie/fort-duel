@@ -1,8 +1,0 @@
-{
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "fort-duel",
-  "main": "server/index.js",
-  "compatibility_date": "2026-12-01",
-  "build": { "command": "node server/build.mjs" },
-  "assets": { "directory": "./dist" }
-}
