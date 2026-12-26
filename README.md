@@ -27,6 +27,10 @@ Angle, power, height, x and y are multiplied by 1000 (by 100 in rules 7). King s
 
 To collect results automatically, follow the steps in `results/Code.gs`.
 
+## Server
+
+`wrangler.jsonc` and `server/` run the game on Cloudflare Workers. `npm run dev` starts it on your computer. `/api/health` answers `{"ok":true}` when the server works.
+
 ## Tune the game
 
 The rules are constants near the top of the script in `index.html`. Increase `RULES` by 1 after each change, so that old and new results stay separate.
