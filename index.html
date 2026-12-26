@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Fort Duel</title>
-<meta name="description" content="Build a castle in 30 seconds. Pop your friend's king in 5 shots.">
+<meta name="description" content="Build a castle in 60 seconds. Pop your friend's king in 5 shots.">
 <meta property="og:title" content="Fort Duel">
-<meta property="og:description" content="Build a castle in 30 seconds. Pop your friend's king in 5 shots.">
+<meta property="og:description" content="Build a castle in 60 seconds. Pop your friend's king in 5 shots.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fort Duel">
 <meta name="theme-color" content="#0f5c63">
@@ -106,7 +106,7 @@ const $=id=>document.getElementById(id), P=window.planck, V=(x,y)=>new P.Vec2(x,
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
 /* ---------- Rules to tune ---------- */
-const COLS=7, ROWS=8, BUILD_SECONDS=30;
+const COLS=7, ROWS=8, BUILD_SECONDS=60;
 let SHOTS=5, PRIZE=16;
 /* cells: the squares of the shape, column and row. burn: fire can burn it. */
 const ONE=[[0,0]];
@@ -145,7 +145,7 @@ let KING_CAP=20, kingFloor=-999, IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=280, KI
 let TREB={x:-6.2,y:2.6};
 
 /* ---------- Saved state ---------- */
-const KEY='fort-relay-v1', RULES=13, VERSION=15;
+const KEY='fort-relay-v1', RULES=14, VERSION=16;
 /* Address that collects results. Empty: players use the Send results button. */
 const RESULTS_URL='';
 let S={phase:'setup',names:['Player 1','Player 2'],scores:[0,0],round:0,log:[]};
@@ -219,7 +219,7 @@ function setMap(){
 }
 const wet=(x,y)=>wetAt(map,x,y);
 /* ---------- Physics ---------- */
-let world,bodies=[],shot=null,armed=false,parts=[],shake=0,flash=null,quiet=0,elapsed=0;
+let world,bodies=[],shot=null,armed=false,parts=[],shake=0,flash=null,quiet=0,slow=0,elapsed=0;
 function makeWorld(list){
   world=new P.World({gravity:V(0,-10),allowSleep:true});bodies=[];shot=null;armed=false;
   setMap();
@@ -361,7 +361,7 @@ function finishBuild(){
   if(S.phase!=='build')return;
   if(held){const l=landing();if(l==='off'&&held.from){held.p={x:held.from.c+held.ox,y:held.from.r+held.oy}}letGo()}tray=null;
   if(!used('king')){let c=[3,4,2,5,1,6,0].find(x=>!cellAt(x,0));if(c==null){c=3;const o=cellAt(3,0);S.cells=S.cells.filter(x=>x!==o)}S.cells.push({t:'king',c,r:0})}
-  S.left=left;S.phase='settle';makeWorld(fromCells());quiet=elapsed=0;panel();
+  S.left=left;S.phase='settle';makeWorld(fromCells());quiet=slow=elapsed=0;panel();
 }
 function settled(){S.fort=snapshot();passRaid()}
 function startRaid(){S.phase='raid';S.cracked=false;S.usedTools=[];S.shots=[];makeWorld(S.fort);tool='treb';trace=[];aim={a:.75,p:.7};msg='';save();panel()}
@@ -369,7 +369,7 @@ function passRaid(){S.phase='passRaid';S.cracked=false;save();makeWorld(S.fort);
   pass(S.names[1-builder()],`${SHOTS} shots<br>${attackPts(1)} points, \u22123 per shot`,'Attack',startRaid)}
 function fire(){
   if(busy||shot)return;
-  S.usedTools.push(tool);S.shots.push({tool,a:+aim.a.toFixed(3),p:+aim.p.toFixed(3)});busy=tool;armed=true;{const v=kingBody();kingFloor=v?v.getUserData().hp-KING_CAP:-999}quiet=elapsed=0;
+  S.usedTools.push(tool);S.shots.push({tool,a:+aim.a.toFixed(3),p:+aim.p.toFixed(3)});busy=tool;armed=true;{const v=kingBody();kingFloor=v?v.getUserData().hp-KING_CAP:-999}quiet=slow=elapsed=0;
   armT=.35;trace=[];
   panel();
 }
@@ -518,6 +518,16 @@ function point(p){
 
 /* ---------- Loop ---------- */
 let acc=0,prev=0;
+/* true when every piece has come to rest. A ball that rolls away from the castle does not count. */
+function resting(){
+  for(let b=world.getBodyList();b;b=b.getNext()){if(!b.isDynamic()||!b.isAwake())continue;
+    if(b===shot){const p=shot.getPosition();if(shot.wet||p.x>map.right+2||shot.hit&&(p.y<-.6||p.x<-1||p.x>COLS+1))continue}
+    return false}
+  return true;
+}
+const WAIT=16;
+/* take the ball away, then let the pieces that leaned on it fall */
+function dropBall(){const p=shot.getPosition();burst(p.x,p.y,'#fff6e6',6);world.destroyBody(shot);shot=null;quiet=slow=0;elapsed=Math.min(elapsed,WAIT-5)}
 function step(dt){
   if(armT>0){armT-=dt;if(armT<=0)loose();return}
   world.step(dt,10,6);elapsed+=dt;
@@ -531,14 +541,15 @@ function step(dt){
   const fireOn=armed&&flames(dt);
   if(armed){applyHurt()}
   let v=0;for(let b=world.getBodyList();b;b=b.getNext())if(b.isDynamic()&&!(b===shot&&(shot.wet||shot.getPosition().x>map.right+2||shot.hit&&(shot.getPosition().y<-.6||shot.getPosition().x<-1||shot.getPosition().x>COLS+1))))v=Math.max(v,b.getLinearVelocity().length()+Math.abs(b.getAngularVelocity())*.4);
-  quiet=v<.12&&!fireOn?quiet+dt:0;
+  slow=v<.12&&!fireOn?slow+dt:0;quiet=resting()&&!fireOn?quiet+dt:0;
 }
 function tick(dt){
   if(S.phase==='build'){left-=dt;$('count').textContent=Math.max(0,Math.ceil(left));if(left<=0){left=0;finishBuild()}}
   if(S.phase==='settle'||busy){
     acc=Math.min(.1,acc+dt);while(acc>=1/60){step(1/60);acc-=1/60}
-    const end=quiet>.35&&elapsed>.7||elapsed>12||(S.cracked&&elapsed>1.6);
-    if(end&&armT<=0){if(S.phase==='settle')settled();else shotOver()}
+    const end=quiet>.15&&elapsed>.7||elapsed>WAIT||(S.cracked&&elapsed>1.6);
+    if(shot&&!S.cracked&&armT<=0&&(end||slow>.35&&elapsed>.7))dropBall();
+    else if(end&&armT<=0){if(S.phase==='settle')settled();else shotOver()}
   }
   for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy-=(p.g==null?12:p.g)*dt;p.r+=(p.q||0)*dt;p.l-=dt}parts=parts.filter(p=>p.l>0);
   shake=Math.max(0,shake-dt);if(flash&&(flash.t-=dt)<=0)flash=null;
@@ -752,7 +763,7 @@ function boot(){
 }
 quitter('quit');boot();post();if(S.phase==='build'||S.phase==='place'){hide()}
 requestAnimationFrame(frame);
-window.TEST={pack,get tools(){return [KING_BLAST,TREB_D,FIRE_D]},load:makeWorld,get zoom(){return zoom},get map(){return map},makeMap,placed,path,shape,get shot(){return shot},get land(){return land},set site(v){S.site=v;setMap()},reach,groundAt,setMap,V:()=>[V0,V1],PIECE,get TREB(){return TREB},tune(o){eval(Object.keys(o).map(k=>k+'='+o[k]).join(';'))},get S(){return S},set manual(v){manual=v},tick,draw,set aim(v){aim=v},set tool(v){tool=v},fire,finishBuild,panel,get busy(){return busy},get bodies(){return bodies},snapshot};
+window.TEST={pack,get tools(){return [KING_BLAST,TREB_D,FIRE_D]},load:makeWorld,get world(){return world},get zoom(){return zoom},get map(){return map},makeMap,placed,path,shape,get shot(){return shot},get land(){return land},set site(v){S.site=v;setMap()},reach,groundAt,setMap,V:()=>[V0,V1],PIECE,get TREB(){return TREB},tune(o){eval(Object.keys(o).map(k=>k+'='+o[k]).join(';'))},get S(){return S},set manual(v){manual=v},tick,draw,set aim(v){aim=v},set tool(v){tool=v},fire,finishBuild,panel,get busy(){return busy},get bodies(){return bodies},snapshot};
 }
 </script>
 </body>
