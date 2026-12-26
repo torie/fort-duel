@@ -110,11 +110,11 @@ const TOOL={
   fire:{name:'Fire'}};
 const TOOLS=Object.keys(TOOL);
 /* KING_CAP: most strength the king can lose in one shot. V0, V1: slowest throw and the range above it. */
-let KING_CAP=20, kingFloor=-999, IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=280, KING_BLAST=.4, BLAST_R=2.7, TREB_D=8.4, BOMB_D=4, FIRE_D=4, BURN=24, BURN_T=2.6, HEAT=9, V0=8, V1=11, DRAG=11;
+let KING_CAP=20, kingFloor=-999, IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=280, KING_BLAST=.4, BLAST_R=2.7, TREB_D=9.6, BOMB_D=4, FIRE_D=4, BURN=24, BURN_T=2.6, HEAT=9, V0=8, V1=11, DRAG=11;
 let TREB={x:-6.2,y:2.6};
 
 /* ---------- Saved state ---------- */
-const KEY='fort-relay-v1', RULES=12;
+const KEY='fort-relay-v1', RULES=13;
 /* Address that collects results. Empty: players use the Send results button. */
 const RESULTS_URL='';
 let S={phase:'setup',names:['Player 1','Player 2'],scores:[0,0],round:0,log:[]};
@@ -236,7 +236,7 @@ function blast(x,y){
   for(const [b,k,ux,uy] of hits){const u=b.getUserData();u.hp-=BLAST_DMG*k*(u.t==='king'?KING_BLAST:1);b.setAwake(true);b.applyLinearImpulse(V(ux*k*16,uy*k*16+k*5),b.getWorldCenter(),true)}
 }
 /* the flight up to the first thing the ball touches, in the same steps as the physics */
-const BALL=.45;
+const BALL=.45, AIM_SHOWN=.5; /* AIM_SHOWN: part of the flight that the attacker sees */
 function onGround(x,y){const p=map.pts;for(let i=1;i<p.length;i++){const[a,b]=p[i-1],[c,d]=p[i];if(c<x-1||a>x+1)continue;const k=Math.max(0,Math.min(1,((x-a)*(c-a)+(y-b)*(d-b))/((c-a)**2+(d-b)**2||1)));if(Math.hypot(x-a-k*(c-a),y-b-k*(d-b))<BALL)return true}return y<groundAt(map,x)}
 function path(){
   const v=launch(),q=[{x:TREB.x,y:TREB.y}];let x=TREB.x,y=TREB.y,vy=v.y;
@@ -300,7 +300,7 @@ async function post(){
 }
 
 /* ---------- Turn flow ---------- */
-let mat='wood',rot=0,tool='treb',aim={a:.75,p:.7},left=0,busy=null,armT=0,msg='';
+let mat='wood',rot=0,sel=null,tool='treb',aim={a:.75,p:.7},left=0,busy=null,armT=0,msg='';
 function show(html,pass){$('over').className=pass?'pass':'';$('over').innerHTML=html;$('over').hidden=false;$('over').scrollTop=0}
 const hide=()=>{$('over').hidden=true};
 const on=(id,f)=>{$(id).onclick=f};
@@ -333,7 +333,7 @@ function passBuild(){
   pass(S.names[builder()],S.left+` seconds<br>${PRIZE} points, \u22121 per piece`,'Place castle',place0);
 }
 function place0(){S.phase='place';makeWorld([]);save();panel()}
-function build(){S.phase='build';left=S.left;mat='king';if(used('king'))mat='wood';rot=0;msg='';makeWorld([]);save();panel()}
+function build(){S.phase='build';left=S.left;mat='king';if(used('king'))mat='wood';rot=0;sel=null;msg='';makeWorld([]);save();panel()}
 function finishBuild(){
   if(S.phase!=='build')return;
   if(!used('king')){let c=[3,4,2,5,1,6,0].find(x=>!cellAt(x,0));if(c==null){c=3;const o=cellAt(3,0);S.cells=S.cells.filter(x=>x!==o)}S.cells.push({t:'king',c,r:0})}
@@ -414,9 +414,9 @@ function panel(){
   }else if(ph==='build'){
     $('who').textContent='Build';
     h.innerHTML=`<div class="kit">${Object.keys(PIECE).reverse().map(t=>{const n=(t==='king'?1:supply()[t]||0)-used(t);return`<button class="pick" data-m="${t}" aria-pressed="${mat===t}">${icon(t,mat===t?rot:0)}<span>${PIECE[t].name} <b>${n}</b></span></button>`}).join('')}</div>
-    <div class="row"><button id="wipe">Clear</button><button id="turn" ${single(mat)?'disabled':''}>Rotate</button><button class="go" id="done">Finish</button></div>`;
-    h.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{if(mat===b.dataset.m&&!single(mat))rot=(rot+1)%4;else{mat=b.dataset.m;rot=0}panel()});
-    on('wipe',()=>{S.cells=[];mat='king';rot=0;panel()});on('turn',()=>{rot=(rot+1)%4;panel()});on('done',finishBuild);
+    <div class="row"><button id="wipe">Clear</button><button id="turn" ${single(mat)&&!sel?'disabled':''}>Rotate</button><button class="go" id="done">Finish</button></div>`;
+    h.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{if(mat===b.dataset.m&&!single(mat)&&!sel)rot=(rot+1)%4;else if(mat!==b.dataset.m){mat=b.dataset.m;rot=0}sel=null;panel()});
+    on('wipe',()=>{S.cells=[];sel=null;mat='king';rot=0;panel()});on('turn',()=>{if(sel)turnPlaced();else rot=(rot+1)%4;panel()});on('done',finishBuild);
   }else if(ph==='raid'){
     const n=S.usedTools.length;
     $('who').textContent='Attack';
@@ -428,13 +428,20 @@ function panel(){
   }else{$('who').textContent='';h.innerHTML='<div style="height:113px"></div>'}
 }
 const cellAt=(c,r)=>S.cells.find(x=>shape(x.t,x.k).cells.some(([a,b])=>x.c+a===c&&x.r+b===r));
+/* turn the piece that was placed last, moved by one square if it needs the room */
+function turnPlaced(){
+  for(let d=1;d<4;d++){const k=((sel.k||0)+d)%4,f=shape(sel.t,k);
+    for(const a of [0,-1,1])for(const b of [0,-1,1]){const c=sel.c+a,r=sel.r+b;
+      if(c<0||r<0||c+f.w>COLS||r+f.h>ROWS||f.cells.some(([x,y])=>{const o=cellAt(c+x,r+y);return o&&o!==sel}))continue;
+      sel.c=c;sel.r=r;sel.k=rot=k;return}}
+}
 function place(c,r){
   if(c<0||r<0||r>=ROWS||c>=COLS)return;
   const f=shape(mat,rot);c=Math.max(0,Math.min(COLS-f.w,c-(f.w-1>>1)));r=Math.max(0,Math.min(ROWS-f.h,r-(f.h-1>>1)));
   if(f.cells.some(([a,b])=>cellAt(c+a,r+b)))return;
   const cap=mat==='king'?1:supply()[mat]||0;
   if(used(mat)>=cap){if(mat==='king')S.cells=S.cells.filter(x=>x.t!=='king');else{return}}
-  S.cells.push(rot?{t:mat,c,r,k:rot}:{t:mat,c,r});if(mat==='king')mat='wood';panel();
+  const x=rot?{t:mat,c,r,k:rot}:{t:mat,c,r};S.cells.push(x);sel=single(mat)?null:x;if(mat==='king')mat='wood';panel();
 }
 const cv=$('cv'),ctx=cv.getContext('2d');
 let zoom=false,trace=[],cam={s:0,x:0,g:0},W=1,H=1,drag=null;
@@ -442,7 +449,7 @@ const toWorld=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-
 const GROUND=()=>Math.max(26,H*.07);
 cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}const p=toWorld(e);
   if(S.phase==='place'){drag='site';toSite(p)}
-  else if(S.phase==='build'){const c=Math.floor(p.x),r=Math.floor(p.y),x=cellAt(c,r);if(x){S.cells=S.cells.filter(y=>y!==x);drag='erase';mat=x.t;rot=x.k||0;panel()}else{drag='place';place(c,r)}}
+  else if(S.phase==='build'){const c=Math.floor(p.x),r=Math.floor(p.y),x=cellAt(c,r);if(x){S.cells=S.cells.filter(y=>y!==x);drag='erase';sel=null;mat=x.t;rot=x.k||0;panel()}else{drag='place';place(c,r)}}
   else if(S.phase==='raid'&&!busy){drag='aim';point(p)}});
 cv.addEventListener('pointermove',e=>{if(!drag)return;const p=toWorld(e);
   if(drag==='site'&&S.phase==='place')toSite(p);else if(drag==='place'&&S.phase==='build'&&mat!=='king'&&single(mat))place(Math.floor(p.x),Math.floor(p.y));else if(drag==='aim'&&!busy)point(p)});
@@ -499,14 +506,14 @@ function draw(dt){
   if(S.phase==='place'){trebuchet();ctx.fillStyle='rgba(255,210,63,.9)';ctx.beginPath();ctx.moveTo(.5,0);ctx.lineTo(.5,4);for(let i=0;i<3;i++){const x=.5+i*2;ctx.lineTo(x+1.2,4);ctx.lineTo(x+1.2,3.2);ctx.lineTo(x+2,3.2);if(i<2)ctx.lineTo(x+2,4)}ctx.lineTo(6.5,0);ctx.fill();
     ctx.fillStyle='#fff6e6';for(const d of [-1,1]){const x=3.5+d*4.4;ctx.beginPath();ctx.moveTo(x+d*1.1,2);ctx.lineTo(x,2.9);ctx.lineTo(x,1.1);ctx.fill()}}
   else if(S.phase==='build'){ctx.strokeStyle='rgba(255,246,230,.17)';ctx.lineWidth=.03;ctx.beginPath();for(let i=0;i<=COLS;i++){ctx.moveTo(i,0);ctx.lineTo(i,ROWS)}for(let i=0;i<=ROWS;i++){ctx.moveTo(0,i);ctx.lineTo(COLS,i)}ctx.stroke();
-    for(const c of S.cells){const f=shape(c.t,c.k);piece(c.t,c.k,c.c+f.w/2,c.r+f.h/2,0,1)}}
+    for(const c of S.cells){const f=shape(c.t,c.k);piece(c.t,c.k,c.c+f.w/2,c.r+f.h/2,0,1)}
+    if(sel){const f=shape(sel.t,sel.k),has=(a,b)=>f.cells.some(q=>q[0]===a&&q[1]===b);ctx.strokeStyle='#fff6e6';ctx.lineWidth=.1;ctx.lineCap='round';ctx.beginPath();for(const [a,b] of f.cells){const x=sel.c+a,y=sel.r+b;for(const [n,x0,y0,x1,y1] of [[has(a-1,b),x,y,x,y+1],[has(a+1,b),x+1,y,x+1,y+1],[has(a,b-1),x,y,x+1,y],[has(a,b+1),x,y+1,x+1,y+1]])if(!n){ctx.moveTo(x0,y0);ctx.lineTo(x1,y1)}}ctx.stroke();ctx.lineCap='butt'}}
   else{
     if(!near)trebuchet();
     for(const b of bodies){const u=b.getUserData(),p=b.getPosition();piece(u.t,u.k,p.x,p.y,b.getAngle(),u.hp/PIECE[u.t].hp)}
     if(S.phase==='raid'&&!busy){
       if(trace.length){ctx.strokeStyle='rgba(255,246,230,.35)';ctx.lineWidth=.1;ctx.beginPath();trace.forEach((q,i)=>ctx[i?'lineTo':'moveTo'](q.x,q.y));ctx.stroke()}
-      {const q=path(),e=q[q.length-1];ctx.fillStyle=ctx.strokeStyle=tool==='treb'?'#fff6e6':'#ff8a3c';for(let i=4;i<q.length-2;i+=4){ctx.beginPath();ctx.arc(q[i].x,q[i].y,.12,0,7);ctx.fill()}
-        ctx.lineWidth=.12;ctx.beginPath();ctx.arc(e.x,e.y,.45,0,7);ctx.stroke()}
+      {const q=path(),n=q.length*AIM_SHOWN;ctx.fillStyle=tool==='treb'?'#fff6e6':'#ff8a3c';for(let i=4;i<n;i+=4){ctx.globalAlpha=1-.8*i/n;ctx.beginPath();ctx.arc(q[i].x,q[i].y,.13,0,7);ctx.fill()}ctx.globalAlpha=1}
     }
     if(S.phase==='raid'){const b=kingBody();if(b){const p=b.getPosition();hearts(p.x,p.y+(zoom?.95:1.1),b.getUserData().hp/PIECE.king.hp)}}
     if(shot){const p=shot.getPosition();if(shot.kind==='bomb')bombPic(p.x,p.y);else if(shot.kind==='fire')firePic(p.x,p.y);else{ctx.fillStyle='#fff6e6';ctx.beginPath();ctx.arc(p.x,p.y,.45,0,7);ctx.fill();ctx.fillStyle='#cbbd9f';ctx.beginPath();ctx.arc(p.x+.12,p.y-.12,.2,0,7);ctx.fill()}}
