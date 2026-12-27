@@ -1,0 +1,18 @@
+name: Read play history
+on:
+  workflow_dispatch:
+    inputs:
+      server: { type: choice, options: [production, test], default: production }
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: History
+        env: { CONVEX_DEPLOY_KEY: "${{ inputs.server == 'test' && secrets.CONVEX_DEV_DEPLOY_KEY || secrets.CONVEX_DEPLOY_KEY }}" }
+        run: sh test/history.sh

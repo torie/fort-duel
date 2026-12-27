@@ -142,11 +142,11 @@ export const fire = mutation({
 });
 
 export const land = mutation({
-  args: { ...who, turn: v.number(), n: v.number(), hp: v.number(), popped: v.boolean(), state: v.string(), rec: v.string() },
+  args: { ...who, turn: v.number(), n: v.number(), hp: v.number(), popped: v.boolean(), state: v.string(), rec: v.string(), saw: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const m = await mine(ctx, args, 'attack'), shots = await shotsOf(ctx, m, m.turn);
     if (args.n !== shots.length || !m.pending) no('No shot in the air');
-    text(args.state, 4000); text(args.rec, 200000); number(args.hp, 0, 60);
+    text(args.state, 4000); text(args.rec, 200000); number(args.hp, 0, 60); if (args.saw !== undefined) number(args.saw, 0, 3600);
     const { popped, hp, state, rec } = args, n = args.n + 1, over = popped || n >= SHOTS;
     await ctx.db.insert('shots', { match: m._id, turn: m.turn, n: args.n, ...m.pending, hp: popped ? 0 : hp, popped, state, rec });
     const next = { pending: undefined, updated: Date.now() };
@@ -159,7 +159,7 @@ export const land = mutation({
       const all = [...shots, { ...m.pending, hp: popped ? 0 : hp }], h = x => Math.round(x * 1000), CODE = { wood: 'W', beam: 'B', stone: 'S', steel: 'T', king: 'K', ell: 'L', tee: 'Y', corner: 'C' };
       await ctx.db.insert('results', { line: ['online', m.rules, (Math.floor(m.turn / 2) + m.offset) % 4, b, f.left, popped ? 'C' : 'H', pts,
         cells.map(c => `${CODE[c.t] ?? '?'}${c.c}${c.r}${'BLYC'.includes(CODE[c.t]) ? c.k ?? 0 : ''}`).join(''),
-        all.map(s => `${s.tool[0]}${h(s.a)}.${h(s.p)}.${Math.round(s.hp)}`).join('/'), `${m.seeds[Math.floor(m.turn / 2)]}.${f.site}`].join('|') });
+        all.map(s => `${s.tool[0]}${h(s.a)}.${h(s.p)}.${Math.round(s.hp)}`).join('/'), `${m.seeds[Math.floor(m.turn / 2)]}.${f.site}`, args.saw === undefined ? '' : Math.round(args.saw)].join('|') });
     }
     await ctx.db.patch(m._id, next);
     return null;

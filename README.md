@@ -10,7 +10,7 @@ The **Send results** button shares one line of text for each turn. It contains n
 
 `device` is on the first line. Each line after it is:
 
-`id|rules|supply|builder|seconds left|H or C|points|pieces|shots|map`
+`id|rules|supply|builder|seconds left|H or C|points|pieces|shots|map|seen`
 
 | Field | Meaning |
 |---|---|
@@ -20,6 +20,7 @@ The **Send results** button shares one line of text for each turn. It contains n
 | pieces | W wood, S stone, T steel, K king, then column and row. B beam, L L-shape, Y T-shape, C corner, then column, row and quarter turns |
 | shots | `t` stone, `b` bomb or `f` fire ball: angle.power.king strength |
 | map | seed.castle site. `makeMap(seed)` makes the land again. `placed(land, site)` puts the castle on it. The remainder of seed / 8 gives the type: 0 Plains, 1 Hill, 2 Island, 3 Ridge, 4 Terraces, 5 Canyon, 6 Valley, 7 Twin hills |
+| seen | Only for online turns from version 20: how many seconds the attacker saw the builder at work, live. 0: not seen |
 
 The table applies to rules 12 and later. Rules 14 has 60 seconds to build, not 30. Rules 11 and earlier have a vault (`V`) in place of the king, no turned shapes and 3 shots. Rules 10 and earlier also have `r` (ram) and `c` (charge) shots, a grid with 9 columns and other maps.
 
@@ -56,6 +57,10 @@ Run `npm ci` and `pip install playwright pillow`. Then, in `test/browser`:
 
 - `python3 run.py join live net duel drag` plays the game in a browser.
 - `balance.py` simulates attacks on the castles in `gen.json` to compare rules.
+
+## Read the history
+
+Actions, **Read play history**, **Run workflow**. The log shows one line for each finished online turn, with the date. The repo is public, so all people can read the log. It has no names or match codes.
 
 ## Tune the game
 

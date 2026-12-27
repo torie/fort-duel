@@ -23,7 +23,7 @@ test('a full match gives the right points and results without names', async () =
   m = await t.query(api.get, A);
   expect(m).toMatchObject({ phase: 'done', scores: [0, 26] });
   const rows = await t.run(ctx => ctx.db.query('results').collect());
-  expect(rows[0].line).toBe('online|13|1|0|12|C|12|K30L001W40|t700.500.40/t700.500.0|9.9.5');
+  expect(rows[0].line).toBe('online|13|1|0|12|C|12|K30L001W40|t700.500.40/t700.500.0|9.9.5|');
   expect(JSON.stringify(rows)).not.toMatch(/Ada|Bo|ccc/);
 });
 test('secrets and hidden castles stay hidden', async () => {
@@ -81,4 +81,11 @@ test('only the active player can show, only a player can look', async () => {
   await expect(t.query(api.live, X)).rejects.toThrow('Not your match');
   expect(await t.query(api.peer, A)).toBe(null); await t.mutation(api.here, B); await t.mutation(api.here, X);
   expect(await t.query(api.peer, A)).toBeGreaterThan(0); expect(await t.query(api.peer, X)).toBe(null);
+});
+test('the result keeps how long the attacker saw the builder at work', async () => {
+  const t = await start(); await build(t, A, 0); await t.mutation(api.join, { ...B, name: 'Bo' });
+  await t.mutation(api.fire, { ...B, turn: 0, n: 0, tool: 'treb', a: .7, p: .5 });
+  const land = saw => t.mutation(api.land, { ...B, turn: 0, n: 0, hp: 0, popped: true, state: '[]', rec: '{}', saw });
+  await expect(land(-1)).rejects.toThrow(); await land(21);
+  expect((await t.run(ctx => ctx.db.query('results').collect()))[0].line).toMatch(/\|21$/);
 });

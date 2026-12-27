@@ -152,7 +152,7 @@ let KING_CAP=20, kingFloor=-999, IMPACT_FLOOR=8, IMPACT_K=2.5, BLAST_DMG=280, KI
 let TREB={x:-6.2,y:2.6};
 
 /* ---------- Saved state ---------- */
-const KEY='fort-relay-v1'+(location.pathname.includes('/next/')?'-next':''), RULES=14, VERSION=19;
+const KEY='fort-relay-v1'+(location.pathname.includes('/next/')?'-next':''), RULES=14, VERSION=20;
 /* the match server. The page in /next/ uses the test server. */
 const TESTING=location.pathname.includes('/next/'), SERVER='https://'+(TESTING?'mild-clownfish-145':'third-crab-902')+'.eu-west-1.convex.cloud';
 let net=null;
@@ -930,7 +930,7 @@ function netFire(){
 }
 function netLand(done){
   const here=net,t=S.round,n=S.shots.length-1,x=S.shots[n],r=net.rec;grabFrame();while(r.f.length&&r.f[r.f.length-1].length<2&&!r.e.some(e=>e[0]>=r.f.length-1))r.f.pop();
-  const args={...me(),turn:t,n,hp:Math.max(0,Math.min(60,x.hp)),popped:!!S.cracked,state:JSON.stringify(snapshot()),rec:JSON.stringify(r)};stream({k:'shot',n,tool:x.tool,at:Math.max(0,r.f.length-24),f:r.f.slice(Math.max(0,r.f.length-24)),e:r.e.filter(e=>e[0]>=r.f.length-24),total:r.f.length},peerHere());net.rec=null;
+  const args={...me(),turn:t,n,hp:Math.max(0,Math.min(60,x.hp)),popped:!!S.cracked,state:JSON.stringify(snapshot()),rec:JSON.stringify(r),saw:Math.min(3600,Math.round(sawFor(t)))};stream({k:'shot',n,tool:x.tool,at:Math.max(0,r.f.length-24),f:r.f.slice(Math.max(0,r.f.length-24)),e:r.e.filter(e=>e[0]>=r.f.length-24),total:r.f.length},peerHere());net.rec=null;
   const go=()=>net.s.call('land',args).then(()=>{if(net===here&&done)route()}).catch(e=>{if(net===here){net.flow='turn';S.phase='net';oops(e,()=>{net.flow='idle';net.wait=null;route()})}});
   if(done){S.phase='net';panel();busyPic('Saving');net.wait=v=>v.turns.length>t;net.flow='idle'}go();
 }
@@ -1043,8 +1043,11 @@ function follow(){
   if(d.at>play.rec.f.length){play.lost=true;return}
   d.f.forEach((f,i)=>{play.rec.f[d.at+i]=f});play.rec.e=play.rec.e.filter(e=>e[0]<d.at).concat(d.e||[]);if(d.total!=null)play.total=d.total;
 }
+/* how long the attacker saw the builder at work. It goes into the results, to see if it changes the balance. */
+const sawFor=t=>{if(net.saw&&net.saw.turn===t)return net.saw.s;const w=(seats()[net.code]||{}).saw;return w&&w.turn===t?w.s:0};
+function sawBuild(t,dt){const a=sawFor(t),s=a+dt;net.saw={turn:t,s};if(Math.floor(s)>Math.floor(a)||!a)setSeat(net.code,{saw:net.saw})}
 function liveTick(dt){
-  if(play.mode==='build')left=Math.max(0,left-dt);
+  if(play.mode==='build'){left=Math.max(0,left-dt);sawBuild(play.turn,dt)}
   if(play.to&&!busy){const k=Math.min(1,dt*9);aim={a:aim.a+(play.to.a-aim.a)*k,p:aim.p+(play.to.p-aim.p)*k}}
   if(play.rec){
     if(play.lost||net.v.shots>play.n&&play.total==null&&play.f>=play.rec.f.length&&(play.end+=dt)>2)return endLive(false);

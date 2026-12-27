@@ -66,7 +66,7 @@ try:
     away(A);B.click('#next');build(B,2);until(B,vis('is attacking'));away(B)
     A.click('#mine button');attack(A);until(A,vis('Round 1 of 1'));A.click('#next');until(A,vis('Game over'))
     B.click('#mine button');until(B,vis('Watch'));B.click('#next');B.wait_for_timeout(500);snap(B,'replay');B.click('#skip');until(B,vis('Round 1 of 1'));B.click('#next');until(B,vis('Game over'));print('end A/B:',h(A)[:40],'/',h(B)[:40])
-    st=json.load(urllib.request.urlopen('http://127.0.0.1:8801/stats'));print('KB',st['bytes']//1024,{k:v for k,v in st['count'].items() if k not in('get','live','peer')});print('errors',errs)
+    st=json.load(urllib.request.urlopen('http://127.0.0.1:8801/stats'));seen=[x.split('|')[-1] for x in st['results']];print('seen live, seconds:',seen);assert int(seen[0])>0 and seen[1]=='0';print('KB',st['bytes']//1024,{k:v for k,v in st['count'].items() if k not in('get','live','peer')});print('errors',errs)
     w=Image.new('RGB',(390*6,760))
     for i,(t,x) in enumerate(shots[:6]):w.paste(x,(390*i,0))
     w.resize((1950,633)).save('n.png');print([t for t,_ in shots])

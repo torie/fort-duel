@@ -23,6 +23,7 @@ jobs:
         run: |
           npx convex deploy --typecheck disable || npx convex dev --once --typecheck disable
           node test/smoke.mjs https://mild-clownfish-145.eu-west-1.convex.cloud
+          sh test/history.sh
       - name: Test page (only the folder next/)
         run: |
           git fetch -q --depth 1 origin main && git worktree add -q site origin/main
